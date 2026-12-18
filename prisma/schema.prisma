@@ -1,0 +1,455 @@
+// Transporte Cedro — modelo de dados do Setor Transportes
+//
+// Os enums repetem exatamente os literais de src/shared/dominio.ts. Mudou lá,
+// muda aqui — e vice-versa.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/* ------------------------------------------------------------- pessoas -- */
+
+enum Papel {
+  GESTOR
+  FUNCIONARIO
+}
+
+model Usuario {
+  id        Int       @id @default(autoincrement())
+  nome      String
+  /// Opcional: os motoristas não têm e-mail corporativo.
+  email     String?   @unique
+  matricula String?   @unique
+  papel     Papel     @default(FUNCIONARIO)
+  ativo     Boolean   @default(true)
+  criadoEm  DateTime  @default(now())
+
+  /// Só o gestor tem senha (scrypt, `servicos/senha.ts`). O motorista entra
+  /// com nome + 3 primeiros dígitos do CPF.
+  senhaHash String?
+
+  /// Tentativas erradas de entrada, do motorista (CPF) ou do gestor (senha):
+  /// o CPF tem só mil combinações, então o bloqueio não é opcional.
+  tentativasIdentificacao   Int       @default(0)
+  identificacaoBloqueadaAte DateTime?
+
+  motorista      Motorista?
+  acoes          HistoricoOS[]
+  mudancasStatus HistoricoStatusVeiculo[]
+  vistosChecklist Checklist[] @relation("VistoChecklist")
+}
+
+model Motorista {
+  id          Int      @id @default(autoincrement())
+  usuarioId   Int      @unique
+  /// Só dígitos. Os 3 primeiros confirmam a identificação no celular.
+  cpf         String   @unique
+  cnh         String
+  cnhValidade DateTime
+  setor       String
+
+  usuario    Usuario        @relation(fields: [usuarioId], references: [id])
+  checklists Checklist[]
+  multas     Multa[]
+  posses     PosseVeiculo[]
+
+  @@index([cnhValidade])
+}
+
+/* -------------------------------------------------------------- frota --- */
+
+enum TipoVeiculo {
+  CARRO
+  MOTO
+}
+
+enum StatusVeiculo {
+  DISPONIVEL
+  MANUTENCAO
+  BLOQUEADO
+}
+
+model Veiculo {
+  id                 Int           @id @default(autoincrement())
+  placa              String        @unique
+  tipo               TipoVeiculo
+  modelo             String
+  ano                Int
+  /// Hodômetro corrente. Só é atualizado por check-list ou devolução de OS.
+  km                 Int           @default(0)
+  /// Leitura no primeiro dia do exercício — base do km rodado no ano.
+  kmInicioAno        Int           @default(0)
+  status             StatusVeiculo @default(DISPONIVEL)
+  ultimaPreventivaKm Int           @default(0)
+  intervaloKm        Int           @default(10000)
+  /// Preventiva por tempo: vence pelo que chegar primeiro, km ou meses.
+  ultimaPreventivaEm DateTime?
+  intervaloMeses     Int?
+  ativo              Boolean       @default(true)
+  criadoEm           DateTime      @default(now())
+
+  checklists     Checklist[]
+  ordens         OrdemServico[]
+  multas         Multa[]
+  posses         PosseVeiculo[]
+  leituras       LeituraHodometro[]
+  historicoStatus HistoricoStatusVeiculo[]
+
+  @@index([status])
+}
+
+/// Toda mudança de status do veículo deixa linha aqui, com o motivo.
+model HistoricoStatusVeiculo {
+  id        Int           @id @default(autoincrement())
+  veiculoId Int
+  de        StatusVeiculo
+  para      StatusVeiculo
+  motivo    String
+  em        DateTime      @default(now())
+  /// Nulo quando veio de rotina automática ou do fornecedor por link.
+  autorId   Int?
+
+  veiculo Veiculo  @relation(fields: [veiculoId], references: [id])
+  autor   Usuario? @relation(fields: [autorId], references: [id])
+
+  @@index([veiculoId, em])
+}
+
+/// Quem estava com o veículo em cada período. Sem isto, indicar o condutor de
+/// uma multa vira investigação manual e o ranking de motoristas não existe.
+model PosseVeiculo {
+  id          Int       @id @default(autoincrement())
+  veiculoId   Int
+  motoristaId Int
+  inicioEm    DateTime
+  fimEm       DateTime?
+
+  veiculo           Veiculo    @relation(fields: [veiculoId], references: [id])
+  motorista         Motorista  @relation(fields: [motoristaId], references: [id])
+  checklistSaida    Checklist? @relation("PosseSaida", fields: [checklistSaidaId], references: [id])
+  checklistSaidaId  Int?       @unique
+  checklistRetorno  Checklist? @relation("PosseRetorno", fields: [checklistRetornoId], references: [id])
+  checklistRetornoId Int?      @unique
+
+  @@index([veiculoId, inicioEm])
+  @@index([motoristaId, inicioEm])
+}
+
+/// Histórico de leituras, para auditar o custo por km.
+model LeituraHodometro {
+  id          Int      @id @default(autoincrement())
+  veiculoId   Int
+  km          Int
+  origem      String
+  registradoEm DateTime @default(now())
+
+  veiculo Veiculo @relation(fields: [veiculoId], references: [id])
+
+  @@index([veiculoId, registradoEm])
+}
+
+/* ---------------------------------------------------------- check-list -- */
+
+enum MomentoChecklist {
+  SAIDA
+  RETORNO
+}
+
+/// VEICULO vira OS; PORTE_OBRIGATORIO (CNH, documento, EPI) só retém o motorista na saída.
+enum TipoItemChecklist {
+  VEICULO
+  PORTE_OBRIGATORIO
+}
+
+enum NivelCombustivel {
+  VAZIO
+  UM_QUARTO
+  METADE
+  TRES_QUARTOS
+  CHEIO
+}
+
+/// Legenda do formulário: X leve (riscos), ⊗ grave (batido), * quebrado.
+enum TipoAvaria {
+  LEVE
+  GRAVE
+  QUEBRADO
+}
+
+enum RespostaItem {
+  OK
+  NAO_CONFORME
+  NAO_APLICA
+}
+
+model ModeloChecklist {
+  id          Int         @id @default(autoincrement())
+  nome        String
+  tipoVeiculo TipoVeiculo
+  ativo       Boolean     @default(true)
+  /// Formulário do Sistema de Gestão da Qualidade que este modelo reproduz (ex.: FOR.TRA.0001).
+  codigo      String?
+  revisao     Int?
+
+  itens      ItemModeloChecklist[]
+  checklists Checklist[]
+
+  @@unique([nome, tipoVeiculo])
+}
+
+model ItemModeloChecklist {
+  id       Int     @id @default(autoincrement())
+  modeloId Int
+  ordem    Int
+  nome     String
+  /// Reprovado, tira o veículo de circulação na hora.
+  critico  Boolean @default(false)
+  tipo     TipoItemChecklist @default(VEICULO)
+
+  modelo    ModeloChecklist     @relation(fields: [modeloId], references: [id], onDelete: Cascade)
+  respostas RespostaChecklist[]
+
+  @@unique([modeloId, ordem])
+}
+
+model Checklist {
+  id          Int              @id @default(autoincrement())
+  veiculoId   Int
+  motoristaId Int
+  modeloId    Int
+  momento     MomentoChecklist
+  km          Int
+  criadoEm    DateTime         @default(now())
+  /// Opcional só para os registros anteriores ao campo; o envio exige.
+  nivelCombustivel NivelCombustivel?
+  observacoes      String?
+  /// Na saída, faltou CNH, documento ou EPI: o motorista não saiu.
+  saidaImpedida    Boolean          @default(false)
+  /// Visto do Setor de Transporte (campo do rodapé do formulário).
+  vistoEm          DateTime?
+  vistoPorId       Int?
+
+  veiculo   Veiculo             @relation(fields: [veiculoId], references: [id])
+  motorista Motorista           @relation(fields: [motoristaId], references: [id])
+  modelo    ModeloChecklist     @relation(fields: [modeloId], references: [id])
+  vistoPor  Usuario?            @relation("VistoChecklist", fields: [vistoPorId], references: [id])
+  respostas RespostaChecklist[]
+  avarias   AvariaChecklist[]
+
+  ordemGerada   OrdemServico? @relation("ChecklistGerouOS")
+  posseSaida    PosseVeiculo? @relation("PosseSaida")
+  posseRetorno  PosseVeiculo? @relation("PosseRetorno")
+
+  @@index([veiculoId, criadoEm])
+}
+
+model RespostaChecklist {
+  id          Int          @id @default(autoincrement())
+  checklistId Int
+  itemId      Int
+  resposta    RespostaItem
+  observacao  String?
+  fotoUrl     String?
+
+  checklist Checklist           @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+  item      ItemModeloChecklist @relation(fields: [itemId], references: [id])
+
+  @@unique([checklistId, itemId])
+}
+
+/// Marca feita no desenho do veículo. As regiões válidas estão em REGIOES_AVARIA (src/shared/dominio.ts).
+model AvariaChecklist {
+  id          Int        @id @default(autoincrement())
+  checklistId Int
+  regiao      String
+  tipo        TipoAvaria
+  observacao  String?
+
+  checklist Checklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+
+  @@unique([checklistId, regiao])
+}
+
+/* ------------------------------------------------------- fornecedores --- */
+
+enum CanalFornecedor {
+  EMAIL
+  WHATSAPP
+}
+
+model Fornecedor {
+  id            Int             @id @default(autoincrement())
+  nome          String
+  especialidade String
+  /// Oficina pequena costuma trabalhar por WhatsApp, não por e-mail.
+  canal         CanalFornecedor @default(EMAIL)
+  contato       String
+  ativo         Boolean         @default(true)
+  criadoEm      DateTime        @default(now())
+
+  ordens OrdemServico[]
+}
+
+/// Acesso do fornecedor sem conta: um token por OS. Guardamos só o hash.
+model TokenAcessoOS {
+  id         Int       @id @default(autoincrement())
+  ordemId    Int
+  hash       String    @unique
+  expiraEm   DateTime
+  revogadoEm DateTime?
+  criadoEm   DateTime  @default(now())
+
+  ordem   OrdemServico   @relation(fields: [ordemId], references: [id], onDelete: Cascade)
+  acessos AcessoToken[]
+
+  @@index([ordemId])
+}
+
+model AcessoToken {
+  id        Int      @id @default(autoincrement())
+  tokenId   Int
+  em        DateTime @default(now())
+  ip        String?
+  userAgent String?
+
+  token TokenAcessoOS @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+
+  @@index([tokenId, em])
+}
+
+/* ---------------------------------------------------- ordens de serviço - */
+
+enum TipoManutencao {
+  PREVENTIVA
+  CORRETIVA
+}
+
+enum EstadoOS {
+  SOLICITADA
+  EM_AVALIACAO
+  DIRECIONADA
+  AGUARDANDO_APROVACAO
+  AUTORIZADA
+  EM_EXECUCAO
+  CONCLUIDA
+  ENCERRADA
+  REPROVADA
+  CANCELADA
+}
+
+model OrdemServico {
+  id           Int            @id @default(autoincrement())
+  numero       Int            @unique @default(autoincrement())
+  veiculoId    Int
+  fornecedorId Int?
+  checklistId  Int?           @unique
+  tipo         TipoManutencao
+  estado       EstadoOS       @default(SOLICITADA)
+  descricao    String
+  origem       String
+  /// Valor proposto pelo fornecedor. Nunca entra em indicador de custo.
+  valorOrcado    Decimal?  @db.Decimal(12, 2)
+  /// Valor efetivamente gasto, com nota fiscal. É este que vira indicador.
+  valorRealizado Decimal?  @db.Decimal(12, 2)
+  notaFiscal     String?
+  prazoDias      Int?
+  abertaEm       DateTime  @default(now())
+  concluidaEm    DateTime?
+  encerradaEm    DateTime?
+
+  veiculo    Veiculo        @relation(fields: [veiculoId], references: [id])
+  fornecedor Fornecedor?    @relation(fields: [fornecedorId], references: [id])
+  checklist  Checklist?     @relation("ChecklistGerouOS", fields: [checklistId], references: [id])
+  itens      ItemOS[]
+  historico  HistoricoOS[]
+  tokens     TokenAcessoOS[]
+
+  @@index([estado])
+  @@index([veiculoId, abertaEm])
+  @@index([concluidaEm])
+}
+
+model ItemOS {
+  id            Int     @id @default(autoincrement())
+  ordemId       Int
+  descricao     String
+  quantidade    Int     @default(1)
+  valorUnitario Decimal @db.Decimal(12, 2)
+
+  ordem OrdemServico @relation(fields: [ordemId], references: [id], onDelete: Cascade)
+}
+
+/// Trilha de auditoria: toda transição de estado deixa linha aqui.
+model HistoricoOS {
+  id         Int      @id @default(autoincrement())
+  ordemId    Int
+  estado     EstadoOS
+  em         DateTime @default(now())
+  /// Nulo quando a ação veio do fornecedor por token ou de rotina automática.
+  autorId    Int?
+  autorNome  String
+  observacao String?
+
+  ordem OrdemServico @relation(fields: [ordemId], references: [id], onDelete: Cascade)
+  autor Usuario?     @relation(fields: [autorId], references: [id])
+
+  @@index([ordemId, em])
+}
+
+/* -------------------------------------------------------------- multas -- */
+
+enum GravidadeMulta {
+  LEVE
+  MEDIA
+  GRAVE
+  GRAVISSIMA
+}
+
+enum EstadoMulta {
+  NOVA
+  NOTIFICADA
+  INDICADA
+  BOLETO_EMITIDO
+  PAGA
+  PRAZO_PERDIDO
+  EM_RECURSO
+  ARQUIVADA
+}
+
+enum ResponsavelMulta {
+  EMPRESA
+  MOTORISTA
+}
+
+model Multa {
+  id          Int            @id @default(autoincrement())
+  ait         String         @unique
+  veiculoId   Int
+  motoristaId Int?
+  gravidade   GravidadeMulta
+  valor       Decimal        @db.Decimal(12, 2)
+  local       String
+  cometidaEm  DateTime
+  recebidaEm  DateTime
+  /// Digitado da notificação (varia por órgão autuador). É o gargalo real do processo.
+  prazoIndicacao DateTime
+  estado         EstadoMulta      @default(NOVA)
+  responsavel    ResponsavelMulta @default(EMPRESA)
+  indicadaEm     DateTime?
+  boletoEm       DateTime?
+  pagaEm         DateTime?
+  recursoEm      DateTime?
+  observacao     String?
+
+  veiculo   Veiculo    @relation(fields: [veiculoId], references: [id])
+  motorista Motorista? @relation(fields: [motoristaId], references: [id])
+
+  @@index([estado])
+  @@index([prazoIndicacao])
+  @@index([veiculoId, cometidaEm])
+}

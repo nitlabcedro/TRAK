@@ -1,0 +1,168 @@
+/*
+ * Tela de entrada (gestor e motorista). Estrutura das telas de autenticação
+ * Cedro — foto à esquerda com véu verde, cartão branco à direita — com os
+ * tokens deste projeto (app.css :root).
+ */
+
+.entrada{
+  position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,60%) minmax(26.25rem,40%);
+  width:100%;min-height:100dvh;overflow:hidden;background:var(--cor-verde-noite);color:var(--cor-texto)
+}
+
+/* ------------------------------------------------------------ lado da foto */
+.entrada__visual{
+  position:relative;min-height:100dvh;overflow:hidden;
+  background:url("/entrada-transito-noturno.jpg") center/cover no-repeat
+}
+/* Véu mais leve que o do modelo: os rastros de luz da foto continuam visíveis. */
+.entrada__visual-veu{
+  position:absolute;inset:0;z-index:1;
+  background:linear-gradient(90deg,rgb(6 29 23/.78),rgb(3 47 22/.5) 55%,rgb(6 29 23/.82))
+}
+.entrada__marca{
+  position:absolute;z-index:2;top:50%;left:50%;display:flex;width:min(61%,35.625rem);
+  flex-direction:column;align-items:center;transform:translate(-50%,-48%);text-align:center;color:#fff;
+  /* A marca cai sobre os rastros de luz da foto: a sombra segura a leitura. */
+  text-shadow:0 1px 10px rgb(3 47 22/.75)
+}
+.entrada__logo{width:min(100%,24rem);filter:brightness(0) invert(1) drop-shadow(0 2px 12px rgb(3 47 22/.8))}
+.entrada__marca-traco{
+  width:42%;height:1px;margin:1.75rem 0 1.1rem;
+  background:linear-gradient(90deg,transparent,var(--cor-verde-claro),transparent)
+}
+.entrada__slogan{margin:0;color:rgb(255 255 255/.84);font-size:clamp(.875rem,1.25vw,1.25rem)}
+
+/* ---------------------------------------------------------- lado do cartão */
+.entrada__conteudo{
+  position:relative;min-width:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;
+  padding:2.75rem clamp(1.75rem,4vw,4.625rem);overflow:hidden;background:var(--cor-fundo)
+}
+.entrada-cartao{
+  position:relative;width:min(100%,33.4rem);max-height:calc(100dvh - 4rem);padding:2.75rem 2.875rem 0;
+  overflow-y:auto;background:#fff;border:1px solid var(--cor-borda-suave);border-radius:var(--raio-2xl);
+  box-shadow:var(--sombra-2);animation:entrada-surgir var(--tempo-painel) var(--curva-suave)
+}
+@keyframes entrada-surgir{from{opacity:0;transform:translateY(.375rem)}to{opacity:1;transform:none}}
+
+.entrada-cartao__cabecalho{display:flex;flex-direction:column;align-items:flex-start;margin-bottom:1.5rem}
+.entrada-cartao__icone{
+  display:grid;place-items:center;width:3rem;height:3rem;margin-bottom:.875rem;border-radius:50%;
+  color:var(--cor-principal);background:var(--cor-verde-pastel);border:1px solid rgb(7 86 24/.18);font-size:1.4rem
+}
+.entrada-cartao__titulo{
+  margin:0;color:var(--cor-verde-escuro);font:800 clamp(2rem,2.15vw,2.625rem)/1.08 var(--fonte-titulos);letter-spacing:-.025em
+}
+.entrada-cartao__descricao{margin:.55rem 0 0;color:var(--cor-texto-secundario);font-size:.875rem;line-height:1.5}
+
+/* Gestor | Motorista */
+.entrada-perfil{
+  display:grid;grid-template-columns:1fr 1fr;gap:.25rem;margin-bottom:1.25rem;padding:.25rem;
+  border-radius:var(--raio-pilula);background:var(--cor-fundo-suave);border:1px solid var(--cor-borda)
+}
+.entrada-perfil__opcao{
+  min-height:2.5rem;border:0;border-radius:var(--raio-pilula);background:transparent;cursor:pointer;
+  color:var(--cor-texto-secundario);font:900 .625rem/1 var(--fonte-principal);letter-spacing:.1em;text-transform:uppercase;
+  transition:background var(--tempo-interacao) var(--curva-suave),color var(--tempo-interacao) var(--curva-suave)
+}
+.entrada-perfil__opcao:hover{color:var(--cor-principal)}
+.entrada-perfil__opcao.ativa{background:var(--cor-principal);color:#fff;box-shadow:var(--sombra-1)}
+.entrada-perfil__opcao:focus-visible{outline:2px solid var(--cor-verde-claro);outline-offset:2px}
+
+/* ------------------------------------------------------------- formulário */
+.entrada-form{display:flex;flex-direction:column;gap:1.1rem}
+.entrada-grupo{display:flex;flex-direction:column;gap:.5rem}
+.entrada-grupo__rotulo{
+  color:var(--cor-texto);font-size:.625rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase
+}
+.entrada-grupo__ajuda{margin:0 .25rem;color:var(--cor-texto-secundario);font-size:.75rem}
+.entrada-grupo__ajuda--centro{text-align:center;margin-top:-.25rem}
+
+.entrada-campo{
+  position:relative;display:flex;width:100%;min-height:3.5rem;align-items:center;overflow:hidden;
+  background:var(--cor-fundo-suave);border:1px solid var(--cor-borda);border-radius:var(--raio-md);
+  transition:border-color var(--tempo-interacao) var(--curva-suave),background var(--tempo-interacao) var(--curva-suave),box-shadow var(--tempo-interacao) var(--curva-suave)
+}
+.entrada-campo:hover{border-color:rgb(101 166 48/.55)}
+.entrada-campo:focus-within{background:#fff;border-color:var(--cor-principal);box-shadow:0 0 0 3px rgb(7 86 24/.1)}
+.entrada-campo--curto{max-width:11rem}
+.entrada-campo__icone{
+  position:absolute;left:.7rem;display:grid;place-items:center;width:2.125rem;height:2.125rem;pointer-events:none;
+  border-radius:var(--raio-xs);background:var(--cor-verde-pastel);color:var(--cor-principal);font-size:1.05rem
+}
+.entrada-campo__input{
+  width:100%;min-width:0;height:3.5rem;padding:0 1rem 0 3.5rem;border:0;outline:0;background:transparent;
+  color:var(--cor-texto);font:500 .875rem/1.4 var(--fonte-principal)
+}
+.entrada-campo__input::placeholder{color:var(--cor-texto-secundario);opacity:.8}
+.entrada-campo__input--senha{padding-right:3.4rem}
+.entrada-campo__input--digitos{font-size:1.25rem;letter-spacing:.5em}
+.entrada-campo--lista select{appearance:none;cursor:pointer;padding-right:2.75rem}
+.entrada-campo--lista::after{
+  content:"";position:absolute;right:1.1rem;width:.5rem;height:.5rem;pointer-events:none;
+  border-right:2px solid var(--cor-principal);border-bottom:2px solid var(--cor-principal);transform:translateY(-25%) rotate(45deg)
+}
+.entrada-campo__ver{
+  position:absolute;right:.7rem;display:grid;place-items:center;width:2.25rem;height:2.25rem;border:0;cursor:pointer;
+  border-radius:var(--raio-xs);background:transparent;color:var(--cor-texto-secundario);font-size:1.1rem;
+  transition:background var(--tempo-interacao) var(--curva-suave),color var(--tempo-interacao) var(--curva-suave)
+}
+.entrada-campo__ver:hover{color:var(--cor-principal);background:var(--cor-verde-pastel)}
+
+.entrada-opcoes{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:-.15rem}
+.entrada-opcoes__lembrar{display:inline-flex;align-items:center;gap:.55rem;color:var(--cor-texto-secundario);font-size:.8125rem;cursor:pointer}
+.entrada-opcoes__lembrar input{width:1rem;height:1rem;margin:0;accent-color:var(--cor-principal);cursor:pointer}
+
+.entrada-link{
+  padding:0;border:0;background:transparent;cursor:pointer;color:var(--cor-principal);font:700 .8125rem/1.3 var(--fonte-principal);
+  transition:color var(--tempo-interacao) var(--curva-suave)
+}
+.entrada-link:hover{color:var(--cor-verde-claro)}
+.entrada-link span{margin-right:.4rem;color:var(--cor-texto-secundario);font-weight:400}
+
+.entrada-mensagem{padding:.7rem .85rem;border:1px solid;border-radius:var(--raio-md);font-size:.8125rem;line-height:1.45}
+.entrada-mensagem--erro{color:var(--cor-erro);background:rgb(201 74 74/.08);border-color:rgb(201 74 74/.28)}
+.entrada-mensagem--info{color:var(--cor-texto);background:var(--cor-verde-pastel);border-color:rgb(7 86 24/.18)}
+
+.entrada-enviar{
+  display:flex;width:100%;min-height:3.25rem;align-items:center;justify-content:center;padding:0 1.4rem;border:0;cursor:pointer;
+  border-radius:var(--raio-md);background:var(--cor-principal);color:#fff;box-shadow:var(--sombra-1);
+  font:900 .75rem/1 var(--fonte-principal);letter-spacing:.1em;text-transform:uppercase;
+  transition:background var(--tempo-interacao) var(--curva-suave),opacity var(--tempo-interacao) var(--curva-suave)
+}
+.entrada-enviar:not(:disabled):hover{background:var(--cor-principal-hover)}
+.entrada-enviar:disabled{opacity:.55;cursor:not-allowed}
+
+.entrada-cartao__rodape{
+  display:flex;justify-content:center;margin:1.75rem -2.875rem 0;padding:1.4rem 1.875rem 1.6rem;border-top:1px solid var(--cor-borda-suave)
+}
+
+/* ------------------------------------------------------------ responsivo */
+@media (max-width:68.75rem){
+  .entrada{grid-template-columns:53% 47%}
+  .entrada__conteudo{padding-inline:1.6rem}
+  .entrada-cartao{padding-inline:2.1rem}
+  .entrada-cartao__rodape{margin-inline:-2.1rem}
+}
+
+/* Celular (o motorista quase sempre): a foto vira uma faixa no topo. */
+@media (max-width:51.25rem){
+  .entrada{display:flex;flex-direction:column;overflow:auto}
+  .entrada__visual{flex:0 0 clamp(8.5rem,20dvh,11rem);min-height:0;background-position:center 45%}
+  .entrada__marca{width:min(80%,22rem);transform:translate(-50%,-50%)}
+  .entrada__logo{width:min(100%,12rem)}
+  .entrada__marca-traco{margin:.6rem 0 .45rem}
+  .entrada__slogan{font-size:.75rem}
+  .entrada__conteudo{min-height:auto;flex:1;padding:1.25rem 1rem 1.75rem;overflow:visible;align-items:flex-start}
+  .entrada-cartao{width:min(100%,35rem);max-height:none;padding:1.75rem 1.4rem 0;overflow:visible;border-radius:var(--raio-xl)}
+  .entrada-cartao__rodape{margin-inline:-1.4rem}
+  .entrada-cartao__titulo{font-size:1.9rem}
+  .entrada-cartao__descricao{font-size:.8125rem}
+}
+
+@media (max-width:51.25rem) and (max-height:40rem){
+  .entrada__visual{display:none}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .entrada-cartao{animation:none}
+}
