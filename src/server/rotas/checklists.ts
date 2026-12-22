@@ -9,7 +9,7 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '../prisma.js';
 import { enviarChecklistSchema } from '../../shared/validacao.js';
-import { abrePosse, avaliarChecklist, avaliarVisto } from '../../shared/checklist.js';
+import { abrePosse, avaliarChecklist, avaliarPosseNaSaida, avaliarVisto } from '../../shared/checklist.js';
 import { mudarStatusVeiculo } from '../servicos/status-veiculo.js';
 import { exigirGestor } from '../sessao.js';
 
@@ -115,6 +115,20 @@ export async function rotasChecklists(app: FastifyInstance) {
     }
 
     const resultado = await prisma.$transaction(async (tx) => {
+      if (momento === 'SAIDA') {
+        // Trava a linha do veículo: duas saídas ao mesmo tempo entram em fila, e a segunda já vê a posse da primeira.
+        await tx.$queryRaw`SELECT id FROM "Veiculo" WHERE id = ${veiculoId} FOR UPDATE`;
+        const aberta = await tx.posseVeiculo.findFirst({
+          where: { veiculoId, fimEm: null },
+          orderBy: { inicioEm: 'desc' }
+        });
+        const posse = avaliarPosseNaSaida(aberta, motoristaId);
+        if (!posse.ok) return { recusa: posse.motivo };
+        if (posse.encerraAnterior) {
+          await tx.posseVeiculo.updateMany({ where: { veiculoId, motoristaId, fimEm: null }, data: { fimEm: new Date() } });
+        }
+      }
+
       const checklist = await tx.checklist.create({
         data: {
           veiculoId,
@@ -192,6 +206,7 @@ export async function rotasChecklists(app: FastifyInstance) {
 
       return { checklist, ordem };
     });
+    if ('recusa' in resultado) return reply.code(409).send({ erro: resultado.recusa });
 
     if (avaliacao.bloqueiaVeiculo) {
       // O painel mostra o bloqueio na faixa "exige ação hoje"; o log deixa rastro para alerta externo.

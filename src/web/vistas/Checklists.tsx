@@ -8,7 +8,7 @@
 
 import { useState, type ReactElement } from 'react';
 import { api, type ChecklistDetalhe } from '../api.js';
-import { Aviso, Carregando, EtiquetaOS, Modal, Vazio, mensagemDeErro, useCarregar, useToast } from '../componentes.js';
+import { Aviso, Esqueleto, EtiquetaOS, Modal, Vazio, mensagemDeErro, useCarregar, useToast } from '../componentes.js';
 import { dataHora, km } from '../formato.js';
 import { MapaAvarias } from '../MapaAvarias.js';
 import { avaliarVisto } from '../../shared/checklist.js';
@@ -30,7 +30,7 @@ export function Checklists({ aoMudar }: { aoMudar?: () => void }) {
   const [abertoId, setAbertoId] = useState<number | null>(null);
 
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
-  if (!dados) return <Carregando />;
+  if (!dados) return <Esqueleto forma="tabela" />;
 
   const lista = dados.filter(c => passa(c, filtro));
   const aberto = dados.find(c => c.id === abertoId) ?? null;
@@ -47,7 +47,7 @@ export function Checklists({ aoMudar }: { aoMudar?: () => void }) {
               aria-pressed={filtro === valor}
               onClick={() => setFiltro(valor)}
             >
-              {rotulo} ({dados.filter(c => passa(c, valor)).length})
+              {rotulo} <span className="filtro__total">{dados.filter(c => passa(c, valor)).length}</span>
             </button>
           ))}
         </div>

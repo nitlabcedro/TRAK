@@ -9,7 +9,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { api, type OrdemDetalhe, type OrdemLista } from '../api.js';
 import {
   Aviso,
-  Carregando,
+  Esqueleto,
   Esteira,
   EtiquetaOS,
   Icone,
@@ -20,8 +20,10 @@ import {
   useToast
 } from '../componentes.js';
 import { brl, data, dataHora, km } from '../formato.js';
-import { ROTULO_ESTADO_OS, exigeAlcadaSuperior, LIMITE_ALCADA_SETOR, type EstadoOS } from '../../shared/dominio.js';
+import { ROTULO_ESTADO_OS, exigeAlcadaSuperior, LIMITE_ALCADA_SETOR, type CanalFornecedor, type EstadoOS } from '../../shared/dominio.js';
 import { avaliarTransicao, type DadosTransicao } from '../../shared/os-maquina.js';
+import { linkEnvioFornecedor, mensagemEnvioLink } from '../../shared/fornecedores.js';
+import { lerNumero } from '../../shared/numeros.js';
 
 const GRUPOS: Array<{ id: string; rotulo: string; estados: EstadoOS[] | null }> = [
   { id: 'abertas', rotulo: 'Em andamento', estados: ['SOLICITADA', 'EM_AVALIACAO', 'DIRECIONADA', 'AUTORIZADA', 'EM_EXECUCAO', 'CONCLUIDA'] },
@@ -38,7 +40,7 @@ export function Ordens() {
   const [abrindo, setAbrindo] = useState(false);
 
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
-  if (!ordens) return <Carregando />;
+  if (!ordens) return <Esqueleto forma="tabela" />;
 
   const filtro = GRUPOS.find(g => g.id === grupo)?.estados;
   const lista = filtro ? ordens.filter(o => filtro.includes(o.estado)) : ordens;
@@ -55,7 +57,10 @@ export function Ordens() {
               aria-pressed={grupo === g.id}
               onClick={() => setGrupo(g.id)}
             >
-              {g.rotulo} ({g.estados ? ordens.filter(o => g.estados!.includes(o.estado)).length : ordens.length})
+              {g.rotulo}{' '}
+              <span className="filtro__total">
+                {g.estados ? ordens.filter(o => g.estados!.includes(o.estado)).length : ordens.length}
+              </span>
             </button>
           ))}
         </div>
@@ -137,7 +142,7 @@ function DetalheOS({ id, aoMudar }: { id: number; aoMudar: () => void }) {
   const { dados: os, erro, recarregar } = useCarregar(() => api.ordem(id), [id]);
 
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
-  if (!os) return <Carregando />;
+  if (!os) return <Esqueleto forma="detalhe" />;
 
   const atualizar = () => {
     recarregar();
@@ -282,9 +287,12 @@ function FormTransicao({ os, destino, aoConcluir }: { os: OrdemDetalhe; destino:
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const [link, setLink] = useState<{ link: string; canal: string; contato: string } | null>(null);
+  const [link, setLink] = useState<{ link: string; expiraEm: string; canal: CanalFornecedor; contato: string } | null>(null);
 
-  const numOuNulo = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+  const numOuNulo = (v: string) => {
+    const n = lerNumero(v);
+    return Number.isNaN(n) ? null : n;
+  };
 
   const dados: DadosTransicao = {
     fornecedorId: fornecedorId === '' ? null : fornecedorId,
@@ -322,6 +330,21 @@ function FormTransicao({ os, destino, aoConcluir }: { os: OrdemDetalhe; destino:
   }
 
   if (link) {
+    // Mensagem pronta para o canal da oficina (shared/fornecedores.ts): um clique abre o WhatsApp ou o e-mail.
+    const nomeFornecedor = fornecedores?.find(f => f.id === fornecedorId)?.nome ?? 'equipe';
+    const envio = linkEnvioFornecedor(
+      link.canal,
+      link.contato,
+      mensagemEnvioLink({
+        fornecedor: nomeFornecedor,
+        numeroOS: os.numero,
+        placa: os.veiculo.placa,
+        modelo: os.veiculo.modelo,
+        descricao: os.descricao,
+        link: link.link,
+        expiraEm: new Date(link.expiraEm)
+      })
+    );
     return (
       <div className="cartao cartao--interno">
         <Aviso tipo="info">
@@ -338,11 +361,23 @@ function FormTransicao({ os, destino, aoConcluir }: { os: OrdemDetalhe; destino:
             <Icone nome="copiar" /> Copiar
           </button>
         </div>
+        {!envio && (
+          <p className="kpi__nota" style={{ marginTop: '.5rem' }}>
+            O contato cadastrado não serve para abrir o {link.canal === 'WHATSAPP' ? 'WhatsApp' : 'e-mail'} direto: copie o link e
+            corrija o contato em Fornecedores.
+          </p>
+        )}
         <div className="linha formulario__acoes">
           <span className="espaco" />
-          <button type="button" className="botao botao--primario" onClick={aoConcluir}>
+          <button type="button" className={`botao ${envio ? 'botao--secundario' : 'botao--primario'}`} onClick={aoConcluir}>
             Feito
           </button>
+          {envio && (
+            <a className="botao botao--primario" href={envio} target="_blank" rel="noopener noreferrer">
+              <Icone nome={link.canal === 'WHATSAPP' ? 'mensagem' : 'email'} />
+              {link.canal === 'WHATSAPP' ? 'Enviar pelo WhatsApp' : 'Enviar por e-mail'}
+            </a>
+          )}
         </div>
       </div>
     );

@@ -29,12 +29,12 @@ model Usuario {
   ativo     Boolean   @default(true)
   criadoEm  DateTime  @default(now())
 
-  /// Só o gestor tem senha (scrypt, `servicos/senha.ts`). O motorista entra
-  /// com nome + 3 primeiros dígitos do CPF.
+  /// Senha (scrypt, `servicos/senha.ts`). Motoristas começam com a senha padrão
+  /// (`SENHA_PADRAO_USUARIOS`) e o gestor redefine; o administrador tem a própria.
   senhaHash String?
 
-  /// Tentativas erradas de entrada, do motorista (CPF) ou do gestor (senha):
-  /// o CPF tem só mil combinações, então o bloqueio não é opcional.
+  /// Tentativas erradas de entrada (senha), do motorista ou do gestor:
+  /// a senha padrão é conhecida de todos, então o bloqueio não é opcional.
   tentativasIdentificacao   Int       @default(0)
   identificacaoBloqueadaAte DateTime?
 
@@ -47,7 +47,7 @@ model Usuario {
 model Motorista {
   id          Int      @id @default(autoincrement())
   usuarioId   Int      @unique
-  /// Só dígitos. Os 3 primeiros confirmam a identificação no celular.
+  /// Só dígitos. Cadastro e conferência da CNH; não entra no login.
   cpf         String   @unique
   cnh         String
   cnhValidade DateTime

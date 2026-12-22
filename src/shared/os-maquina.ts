@@ -10,6 +10,7 @@ import {
   type OrdemServico,
   type Papel,
   type StatusVeiculo,
+  type TipoManutencao,
   ROTULO_ESTADO_OS,
   exigeAlcadaSuperior
 } from './dominio.js';
@@ -177,20 +178,26 @@ export interface OSDoVeiculo {
   estado: EstadoOS;
   /** Nasceu de item crítico reprovado no check-list. */
   bloqueia: boolean;
+  tipo: TipoManutencao;
+  /** Número sequencial: diz qual OS foi aberta depois de qual. */
+  numero: number;
 }
 
 /**
  * Status do veículo depois da transição, considerando as outras OS abertas.
  *
  * Item crítico reprovado bloqueia o veículo, e o bloqueio só cai quando o
- * reparo for feito: encerrar outra OS não libera o veículo, e cancelar ou
- * reprovar a OS do bloqueio também não — o defeito continua lá. Devolve nulo
- * quando o status não muda.
+ * reparo for feito: a OS do bloqueio é encerrada ou, se ela foi cancelada ou
+ * reprovada, uma corretiva aberta depois dela é encerrada. Preventiva ou OS
+ * mais antiga não libera. Devolve nulo quando o status não muda.
+ *
+ * `outras` são todas as demais OS do veículo, inclusive as finalizadas: é
+ * nelas que está o defeito que ficou sem reparo.
  */
 export function statusVeiculoApos(
   destino: EstadoOS,
-  estaOS: { bloqueia: boolean },
-  outrasAbertas: readonly OSDoVeiculo[],
+  estaOS: Omit<OSDoVeiculo, 'estado'>,
+  outras: readonly OSDoVeiculo[],
   statusAtual: StatusVeiculo
 ): StatusVeiculo | null {
   const mudar = (novo: StatusVeiculo) => (novo === statusAtual ? null : novo);
@@ -202,10 +209,14 @@ export function statusVeiculoApos(
 
   if (!estadoFinal(destino)) return null;
 
-  const defeitoSemReparo = estaOS.bloqueia && destino !== 'ENCERRADA';
-  const outras = outrasAbertas.filter(o => !estadoFinal(o.estado));
+  const todas: OSDoVeiculo[] = [...outras, { ...estaOS, estado: destino }];
+  const reparadaDepois = (numero: number) =>
+    todas.some(o => o.estado === 'ENCERRADA' && o.tipo === 'CORRETIVA' && o.numero > numero);
+  const defeitoSemReparo = todas.some(
+    o => o.bloqueia && o.estado !== 'ENCERRADA' && (!estadoFinal(o.estado) || !reparadaDepois(o.numero))
+  );
 
-  if (defeitoSemReparo || outras.some(o => o.bloqueia)) return mudar('BLOQUEADO');
+  if (defeitoSemReparo) return mudar('BLOQUEADO');
   if (outras.some(o => o.estado === 'EM_EXECUCAO')) return mudar('MANUTENCAO');
   return mudar('DISPONIVEL');
 }

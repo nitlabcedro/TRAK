@@ -118,7 +118,7 @@ export async function rotasFornecedor(app: FastifyInstance) {
         }
       });
       // Na oficina, o veículo está em manutenção mesmo que bloqueado (statusVeiculoApos).
-      const novo = statusVeiculoApos('EM_EXECUCAO', { bloqueia: false }, [], ordem.veiculo.status);
+      const novo = statusVeiculoApos('EM_EXECUCAO', { bloqueia: false, tipo: ordem.tipo, numero: ordem.numero }, [], ordem.veiculo.status);
       if (novo) await mudarStatusVeiculo(tx, ordem.veiculoId, novo, `OS ${ordem.numero} em execução`, null);
     });
 

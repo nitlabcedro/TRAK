@@ -2,16 +2,23 @@ import { describe, expect, it } from 'vitest';
 import {
   BLOQUEIO_MINUTOS,
   MAX_TENTATIVAS,
-  conferePrefixoCpf,
+  TAMANHO_MINIMO_SENHA,
+  avaliarRedefinicaoSenha,
   cpfValido,
   identificacaoBloqueada,
   mascararCpf,
   podeEscolherVeiculo,
+  problemaNaSenha,
   registrarTentativa,
   veiculosParaMotorista,
   type EstadoTentativas
 } from '../identificacao.js';
-import { cadastrarMotoristaSchema, escolherVeiculoSchema, identificarMotoristaSchema } from '../validacao.js';
+import {
+  cadastrarMotoristaSchema,
+  escolherVeiculoSchema,
+  identificarMotoristaSchema,
+  redefinirSenhaSchema
+} from '../validacao.js';
 
 const AGORA = new Date('2026-12-18T10:00:00');
 const limpo: EstadoTentativas = { tentativasErradas: 0, bloqueadoAte: null };
@@ -28,22 +35,53 @@ describe('CPF', () => {
     }
   });
 
-  it('confere só os 3 primeiros dígitos', () => {
-    expect(conferePrefixoCpf('12345678909', '123')).toBe(true);
-    expect(conferePrefixoCpf('123.456.789-09', '123')).toBe(true);
-    expect(conferePrefixoCpf('12345678909', '124')).toBe(false);
-  });
-
-  it('não aceita mais nem menos que 3 dígitos, nem cadastro sem CPF', () => {
-    expect(conferePrefixoCpf('12345678909', '12')).toBe(false);
-    expect(conferePrefixoCpf('12345678909', '1234')).toBe(false);
-    expect(conferePrefixoCpf('12345678909', '')).toBe(false);
-    expect(conferePrefixoCpf(null, '123')).toBe(false);
-  });
-
   it('mascara o meio do CPF nas listagens', () => {
     expect(mascararCpf('12345678909')).toBe('123.***.***-09');
     expect(mascararCpf(null)).toBe('—');
+  });
+});
+
+describe('senha', () => {
+  it('a senha padrão serve', () => {
+    expect(problemaNaSenha('labc3dro')).toBeNull();
+  });
+
+  it(`exige pelo menos ${TAMANHO_MINIMO_SENHA} caracteres e não aceita só espaços`, () => {
+    expect(problemaNaSenha('abc12')).toMatch(/pelo menos 6/);
+    expect(problemaNaSenha('abc123')).toBeNull();
+    expect(problemaNaSenha('      ')).toBe('Informe a nova senha.');
+    expect(problemaNaSenha('')).toBe('Informe a nova senha.');
+  });
+
+  it('espaço conta como caractere, sem aparar', () => {
+    expect(problemaNaSenha(' abc12')).toBeNull();
+  });
+
+  it('recusa senha longa demais', () => {
+    expect(problemaNaSenha('x'.repeat(201))).toMatch(/no máximo 200/);
+  });
+});
+
+describe('redefinição de senha pelo gestor', () => {
+  const motorista = { papel: 'FUNCIONARIO' as const, ativo: true };
+
+  it('redefine a senha de um motorista ativo', () => {
+    expect(avaliarRedefinicaoSenha(motorista, 'nova-senha')).toEqual({ ok: true });
+  });
+
+  it('não redefine a senha do administrador', () => {
+    const r = avaliarRedefinicaoSenha({ papel: 'GESTOR', ativo: true }, 'nova-senha');
+    expect(r).toEqual({ ok: false, motivo: 'A senha do administrador não é redefinida por aqui.' });
+  });
+
+  it('não redefine a de usuário inativo', () => {
+    expect(avaliarRedefinicaoSenha({ ...motorista, ativo: false }, 'nova-senha').ok).toBe(false);
+  });
+
+  it('recusa senha curta, com o motivo', () => {
+    const r = avaliarRedefinicaoSenha(motorista, '123');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.motivo).toMatch(/pelo menos 6/);
   });
 });
 
@@ -57,7 +95,7 @@ describe('tentativas de identificação', () => {
     const r = registrarTentativa(limpo, false, AGORA);
     expect(r.ok).toBe(false);
     expect(r.proximo.tentativasErradas).toBe(1);
-    if (!r.ok) expect(r.motivo).toContain(`Restam ${MAX_TENTATIVAS - 1} tentativas`);
+    if (!r.ok) expect(r.motivo).toBe(`Nome ou senha não conferem. Restam ${MAX_TENTATIVAS - 1} tentativas antes do bloqueio.`);
   });
 
   it('bloqueia na última tentativa errada', () => {
@@ -117,10 +155,17 @@ describe('escolha do veículo', () => {
 });
 
 describe('formulários', () => {
-  it('a identificação pede usuário e os 3 dígitos, sem veículo', () => {
-    expect(identificarMotoristaSchema.safeParse({ usuarioId: 2, cpfInicio: '123' }).success).toBe(true);
-    expect(identificarMotoristaSchema.safeParse({ usuarioId: 2, cpfInicio: '12' }).success).toBe(false);
-    expect(identificarMotoristaSchema.safeParse({ usuarioId: 2, cpfInicio: '12a' }).success).toBe(false);
+  it('a identificação pede usuário e senha, sem veículo', () => {
+    expect(identificarMotoristaSchema.safeParse({ usuarioId: 2, senha: 'labc3dro' }).success).toBe(true);
+    expect(identificarMotoristaSchema.safeParse({ usuarioId: 2, senha: '' }).success).toBe(false);
+    expect(identificarMotoristaSchema.safeParse({ usuarioId: 2, cpfInicio: '123' }).success).toBe(false);
+  });
+
+  it('a redefinição usa a mesma regra de senha, com a mensagem dela', () => {
+    expect(redefinirSenhaSchema.safeParse({ senha: 'nova-senha' }).success).toBe(true);
+    const curta = redefinirSenhaSchema.safeParse({ senha: '123' });
+    expect(curta.success).toBe(false);
+    if (!curta.success) expect(curta.error.issues[0]?.message).toMatch(/pelo menos 6/);
   });
 
   it('a escolha do veículo é um passo à parte', () => {

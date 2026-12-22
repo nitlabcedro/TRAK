@@ -2,9 +2,30 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#075618">
   <link rel="icon" type="image/png" href="/trak-simbolo.png">
+  <!-- PWA: dois apps instaláveis na mesma página. O padrão é o do gestor;
+       em /motorista o script abaixo troca para o app do motorista, antes de o
+       navegador ler o manifesto. O portal do fornecedor não é instalável. -->
+  <link rel="manifest" id="manifesto" href="/manifest-gestor.webmanifest">
+  <link rel="apple-touch-icon" id="icone-apple" href="/icones/gestor-apple-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" id="titulo-apple" content="TRAK">
+  <script>
+    (function () {
+      var caminho = location.pathname;
+      if (caminho.indexOf('/fornecedor/') === 0) {
+        document.getElementById('manifesto').remove();
+      } else if (caminho.indexOf('/motorista') === 0) {
+        document.getElementById('manifesto').href = '/manifest-motorista.webmanifest';
+        document.getElementById('icone-apple').href = '/icones/motorista-apple-180.png';
+        document.getElementById('titulo-apple').content = 'TRAK Motorista';
+      }
+    })();
+  </script>
   <title>Transporte Cedro — Gestão de Frota</title>
 </head>
 <body>

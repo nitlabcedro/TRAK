@@ -3,7 +3,7 @@
  * autenticação do Cedro: foto do laboratório à esquerda, cartão à direita.
  *
  * - Gestor: e-mail + senha → área do gestor (`/`).
- * - Motorista: nome na lista + 3 primeiros dígitos do CPF → celular do motorista (`/motorista`),
+ * - Motorista: nome na lista + senha → celular do motorista (`/motorista`),
  *   que segue para a escolha do veículo.
  *
  * Quem entra pelo perfil da outra área é levado para ela.
@@ -12,8 +12,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from './api.js';
 import './entrada.css';
-import { Icone, Marca, mensagemDeErro, type NomeIcone } from './componentes.js';
-import { DIGITOS_CPF_IDENTIFICACAO } from '../shared/identificacao.js';
+import { FaixasFundo, Icone, Marca, mensagemDeErro, type NomeIcone } from './componentes.js';
 
 export type PerfilEntrada = 'gestor' | 'motorista';
 
@@ -27,7 +26,7 @@ const TEXTOS: Record<PerfilEntrada, { titulo: string; descricao: string; icone: 
   },
   motorista: {
     titulo: 'Motorista',
-    descricao: 'Escolha seu nome e confirme com os 3 primeiros dígitos do seu CPF. Depois você escolhe o veículo.',
+    descricao: 'Escolha seu nome e digite sua senha. Depois você escolhe o veículo.',
     icone: 'usuario'
   }
 };
@@ -52,6 +51,7 @@ export function Entrada({ perfilInicial, aoEntrar }: { perfilInicial: PerfilEntr
       </aside>
 
       <main className="entrada__conteudo">
+        <FaixasFundo className="entrada__faixas" />
         <section key={perfil} className="entrada-cartao">
           <header className="entrada-cartao__cabecalho">
             <span className="entrada-cartao__icone" aria-hidden="true">
@@ -86,7 +86,7 @@ export function Entrada({ perfilInicial, aoEntrar }: { perfilInicial: PerfilEntr
             >
               {perfil === 'gestor' ? (
                 <>
-                  <span>É motorista?</span> Entrar com nome e CPF
+                  <span>É motorista?</span> Entrar com nome e senha
                 </>
               ) : (
                 <>
@@ -115,7 +115,6 @@ function FormGestor({ aoEntrar }: { aoEntrar: () => void }) {
   const [email, setEmail] = useState(lerEmailLembrado);
   const [senha, setSenha] = useState('');
   const [lembrar, setLembrar] = useState(() => lerEmailLembrado() !== '');
-  const [verSenha, setVerSenha] = useState(false);
   const [mensagem, setMensagem] = useState<{ tipo: 'erro' | 'info'; texto: string } | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -163,34 +162,7 @@ function FormGestor({ aoEntrar }: { aoEntrar: () => void }) {
         </div>
       </div>
 
-      <div className="entrada-grupo">
-        <label htmlFor="entrada-senha" className="entrada-grupo__rotulo">
-          Senha
-        </label>
-        <div className="entrada-campo">
-          <span className="entrada-campo__icone">
-            <Icone nome="cadeado" />
-          </span>
-          <input
-            id="entrada-senha"
-            type={verSenha ? 'text' : 'password'}
-            className="entrada-campo__input entrada-campo__input--senha"
-            placeholder="Digite sua senha"
-            autoComplete="current-password"
-            required
-            value={senha}
-            onChange={e => setSenha(e.target.value)}
-          />
-          <button
-            type="button"
-            className="entrada-campo__ver"
-            onClick={() => setVerSenha(v => !v)}
-            aria-label={verSenha ? 'Ocultar senha' : 'Mostrar senha'}
-          >
-            <Icone nome={verSenha ? 'olhoFechado' : 'olho'} />
-          </button>
-        </div>
-      </div>
+      <CampoSenha id="entrada-senha" valor={senha} aoMudar={setSenha} />
 
       <div className="entrada-opcoes">
         <label className="entrada-opcoes__lembrar">
@@ -226,7 +198,7 @@ function FormGestor({ aoEntrar }: { aoEntrar: () => void }) {
 function FormMotorista({ aoEntrar }: { aoEntrar: () => void }) {
   const [motoristas, setMotoristas] = useState<Array<{ usuarioId: number; nome: string }> | null>(null);
   const [usuarioId, setUsuarioId] = useState<number | ''>('');
-  const [cpfInicio, setCpfInicio] = useState('');
+  const [senha, setSenha] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -243,11 +215,11 @@ function FormMotorista({ aoEntrar }: { aoEntrar: () => void }) {
     setEnviando(true);
     setErro(null);
     try {
-      await api.identificar({ usuarioId, cpfInicio });
+      await api.identificar({ usuarioId, senha });
       aoEntrar();
     } catch (err) {
       setErro(mensagemDeErro(err));
-      setCpfInicio('');
+      setSenha('');
     } finally {
       setEnviando(false);
     }
@@ -281,29 +253,7 @@ function FormMotorista({ aoEntrar }: { aoEntrar: () => void }) {
         </div>
       </div>
 
-      <div className="entrada-grupo">
-        <label htmlFor="entrada-cpf" className="entrada-grupo__rotulo">
-          3 primeiros dígitos do CPF
-        </label>
-        <div className="entrada-campo entrada-campo--curto">
-          <span className="entrada-campo__icone">
-            <Icone nome="chave" />
-          </span>
-          <input
-            id="entrada-cpf"
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            className="entrada-campo__input entrada-campo__input--digitos"
-            placeholder="•••"
-            maxLength={DIGITOS_CPF_IDENTIFICACAO}
-            required
-            value={cpfInicio}
-            onChange={e => setCpfInicio(e.target.value.replace(/\D/g, '').slice(0, DIGITOS_CPF_IDENTIFICACAO))}
-          />
-        </div>
-        <p className="entrada-grupo__ajuda">Ex.: CPF 123.456.789-09 → digite 123.</p>
-      </div>
+      <CampoSenha id="entrada-senha-motorista" valor={senha} aoMudar={setSenha} />
 
       {erro && (
         <div className="entrada-mensagem entrada-mensagem--erro" role="alert">
@@ -314,11 +264,51 @@ function FormMotorista({ aoEntrar }: { aoEntrar: () => void }) {
       <button
         type="submit"
         className="entrada-enviar"
-        disabled={enviando || usuarioId === '' || cpfInicio.length !== DIGITOS_CPF_IDENTIFICACAO}
+        disabled={enviando || usuarioId === '' || !senha}
       >
         {enviando ? 'Conferindo…' : 'Continuar'}
       </button>
-      <p className="entrada-grupo__ajuda entrada-grupo__ajuda--centro">Não consegue entrar? Procure o gestor de transportes.</p>
+      <p className="entrada-grupo__ajuda entrada-grupo__ajuda--centro">Esqueceu a senha? O gestor de transportes redefine para você.</p>
     </form>
+  );
+}
+
+/* ------------------------------------------------------------------ peças */
+
+/** Campo de senha com o botão de mostrar e ocultar, igual nas duas entradas. */
+function CampoSenha({ id, valor, aoMudar }: { id: string; valor: string; aoMudar: (senha: string) => void }) {
+  const [ver, setVer] = useState(false);
+  return (
+    <div className="entrada-grupo">
+      <label htmlFor={id} className="entrada-grupo__rotulo">
+        Senha
+      </label>
+      <div className="entrada-campo">
+        <span className="entrada-campo__icone">
+          <Icone nome="cadeado" />
+        </span>
+        <input
+          id={id}
+          type={ver ? 'text' : 'password'}
+          className="entrada-campo__input entrada-campo__input--senha"
+          placeholder="Digite sua senha"
+          autoComplete="current-password"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          required
+          value={valor}
+          onChange={e => aoMudar(e.target.value)}
+        />
+        <button
+          type="button"
+          className="entrada-campo__ver"
+          onClick={() => setVer(v => !v)}
+          aria-label={ver ? 'Ocultar senha' : 'Mostrar senha'}
+        >
+          <Icone nome={ver ? 'olhoFechado' : 'olho'} />
+        </button>
+      </div>
+    </div>
   );
 }

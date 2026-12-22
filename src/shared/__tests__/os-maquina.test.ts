@@ -147,8 +147,8 @@ describe('efeito no veículo', () => {
 });
 
 describe('bloqueio do veículo por item crítico', () => {
-  const comum = { bloqueia: false };
-  const critica = { bloqueia: true };
+  const comum = { bloqueia: false, tipo: 'CORRETIVA' as const, numero: 20 };
+  const critica = { bloqueia: true, tipo: 'CORRETIVA' as const, numero: 10 };
 
   it('encerrar a OS do bloqueio libera o veículo', () => {
     expect(statusVeiculoApos('ENCERRADA', critica, [], 'MANUTENCAO')).toBe('DISPONIVEL');
@@ -160,23 +160,48 @@ describe('bloqueio do veículo por item crítico', () => {
   });
 
   it('encerrar outra OS não libera veículo bloqueado por OS crítica aberta', () => {
-    const outras = [{ estado: 'EM_AVALIACAO' as const, bloqueia: true }];
+    const outras = [{ estado: 'EM_AVALIACAO' as const, bloqueia: true, tipo: 'CORRETIVA' as const, numero: 10 }];
     expect(statusVeiculoApos('ENCERRADA', comum, outras, 'BLOQUEADO')).toBeNull();
     expect(statusVeiculoApos('CANCELADA', comum, outras, 'BLOQUEADO')).toBeNull();
   });
 
   it('com outra OS em execução, o veículo continua em manutenção', () => {
-    const outras = [{ estado: 'EM_EXECUCAO' as const, bloqueia: false }];
+    const outras = [{ estado: 'EM_EXECUCAO' as const, bloqueia: false, tipo: 'CORRETIVA' as const, numero: 10 }];
     expect(statusVeiculoApos('ENCERRADA', comum, outras, 'MANUTENCAO')).toBeNull();
   });
 
   it('OS crítica já encerrada não segura o bloqueio', () => {
-    const outras = [{ estado: 'ENCERRADA' as const, bloqueia: true }];
+    const outras = [{ estado: 'ENCERRADA' as const, bloqueia: true, tipo: 'CORRETIVA' as const, numero: 10 }];
     expect(statusVeiculoApos('CANCELADA', comum, outras, 'BLOQUEADO')).toBe('DISPONIVEL');
   });
 
   it('em execução o veículo vai para a oficina, mesmo bloqueado', () => {
     expect(statusVeiculoApos('EM_EXECUCAO', critica, [], 'BLOQUEADO')).toBe('MANUTENCAO');
+  });
+
+  describe('OS do bloqueio cancelada ou reprovada', () => {
+    const abandonada = (estado: 'CANCELADA' | 'REPROVADA') => [
+      { estado, bloqueia: true, tipo: 'CORRETIVA' as const, numero: 10 }
+    ];
+
+    it('encerrar uma preventiva depois não libera', () => {
+      const preventiva = { bloqueia: false, tipo: 'PREVENTIVA' as const, numero: 20 };
+      expect(statusVeiculoApos('ENCERRADA', preventiva, abandonada('CANCELADA'), 'BLOQUEADO')).toBeNull();
+      expect(statusVeiculoApos('ENCERRADA', preventiva, abandonada('REPROVADA'), 'MANUTENCAO')).toBe('BLOQUEADO');
+    });
+
+    it('encerrar uma corretiva aberta antes do defeito não libera', () => {
+      const antiga = { bloqueia: false, tipo: 'CORRETIVA' as const, numero: 5 };
+      expect(statusVeiculoApos('ENCERRADA', antiga, abandonada('CANCELADA'), 'BLOQUEADO')).toBeNull();
+    });
+
+    it('encerrar uma corretiva aberta depois libera', () => {
+      expect(statusVeiculoApos('ENCERRADA', comum, abandonada('CANCELADA'), 'BLOQUEADO')).toBe('DISPONIVEL');
+    });
+
+    it('cancelar a corretiva nova não libera', () => {
+      expect(statusVeiculoApos('CANCELADA', comum, abandonada('CANCELADA'), 'BLOQUEADO')).toBeNull();
+    });
   });
 
   it('etapas intermediárias não mexem no veículo', () => {

@@ -13,6 +13,9 @@ export default defineConfig({
     // service worker nela. strictPort evita cair calado na 5181 e quebrar APP_URL.
     port: 5180,
     strictPort: true,
+    // Aberto para a rede local: o motorista usa o app no celular, e é pelo Vite
+    // que o celular chega à API (o proxy abaixo), então só esta porta precisa abrir.
+    host: true,
     // Regex com barra final: '/api' sozinho também capturaria o módulo /api.ts do front.
     proxy: {
       '^/api/': {

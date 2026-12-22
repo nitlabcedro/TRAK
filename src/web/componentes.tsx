@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode
@@ -44,7 +45,10 @@ const CAMINHOS = {
   olho: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
   olhoFechado: 'M9.9 4.2A9 9 0 0 1 12 4c6.5 0 10 8 10 8a18 18 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.5 8 10 8a9 9 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20',
   usuario: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
-  chave: 'M15.5 7.5 19 4M21 2l-2 2 3 3-3.5 3.5-3-3M11.4 12.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z'
+  chave: 'M15.5 7.5 19 4M21 2l-2 2 3 3-3.5 3.5-3-3M11.4 12.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8z',
+  lapis: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  enviar: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
+  mensagem: 'M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2-5.4A8.4 8.4 0 1 1 21 11.5z'
 } as const;
 
 export type NomeIcone = keyof typeof CAMINHOS;
@@ -62,6 +66,63 @@ export function Marca({ variante = 'completa', clara = false, className = '' }: 
       alt="TRAK"
       draggable={false}
     />
+  );
+}
+
+/** Traços das faixas: curva, tom, espessura, ritmo de deriva e de brilho (app.css). */
+const TRACOS_FAIXAS = [
+  { d: 'M-40 835 C 500 750, 990 915, 1640 700', tom: 'suave', peso: 'grosso', deriva: 'a', brilho: 'a' },
+  { d: 'M-40 645 C 390 560, 830 765, 1640 505', tom: 'principal', peso: '', deriva: 'b', brilho: 'b' },
+  { d: 'M-40 700 C 430 610, 870 805, 1640 565', tom: 'claro', peso: 'fino', deriva: 'c', brilho: 'c' },
+  // Eco no canto de cima, à direita.
+  { d: 'M760 -20 C 1030 120, 1270 25, 1640 165', tom: 'suave', peso: 'fino', deriva: 'c', brilho: 'd' },
+  { d: 'M880 -40 C 1120 85, 1330 0, 1640 112', tom: 'principal', peso: 'fino', deriva: 'a', brilho: 'e' }
+] as const;
+
+/**
+ * Faixas onduladas do fundo: tons de verde que correm na horizontal, como
+ * rastros de movimento. Ficam no terço de baixo e num traço fino no canto de
+ * cima, para não encher a tela. Tudo se mexe devagar: as fitas ondulam, os traços
+ * derivam e cada um tem um brilho que corre por ele em ritmo próprio (tudo parado
+ * com "reduzir movimento"). Cores só por token, via CSS (app.css).
+ */
+export function FaixasFundo({ className = '' }: { className?: string }) {
+  const id = useId().replace(/:/g, '');
+  const tons = ['principal', 'claro', 'suave'] as const;
+  const rastro = (tom: (typeof tons)[number]) => `url(#faixas-${tom}-${id})`;
+  return (
+    <svg
+      className={`faixas${className ? ` ${className}` : ''}`}
+      viewBox="0 0 1600 900"
+      preserveAspectRatio="xMidYMax slice"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        {/* Rastro: nasce transparente, ganha cor e se dissolve — a sensação de passagem.
+            A cor de cada tom vem de `color` no gradiente (app.css); as paradas usam currentColor. */}
+        {tons.map(tom => (
+          <linearGradient key={tom} id={`faixas-${tom}-${id}`} className={`faixas__tom--${tom}`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="currentColor" stopOpacity="0" />
+            <stop offset=".5" stopColor="currentColor" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        ))}
+      </defs>
+
+      {/* Duas fitas largas e pálidas: dão corpo sem pesar, e ondulam devagar. */}
+      <path className="faixas__fita faixas__fita--pastel" d="M0 690 C 420 600, 820 800, 1600 560 L1600 650 C 830 870, 430 700, 0 790 Z" />
+      <path className="faixas__fita faixas__fita--suave" d="M0 770 C 460 690, 920 870, 1600 660 L1600 705 C 930 910, 470 750, 0 815 Z" />
+
+      {/* Traços finos em tons diferentes, quase paralelos: a velocidade. Cada um deriva
+          no seu ritmo e tem um brilho próprio, com tempo e atraso diferentes. */}
+      {TRACOS_FAIXAS.map(t => (
+        <g key={t.d} className={`faixas__deriva faixas__deriva--${t.deriva}`}>
+          <path className={`faixas__traco${t.peso ? ` faixas__traco--${t.peso}` : ''}`} stroke={rastro(t.tom)} d={t.d} />
+          <path className={`faixas__brilho faixas__brilho--${t.brilho}`} d={t.d} />
+        </g>
+      ))}
+    </svg>
   );
 }
 
@@ -257,8 +318,195 @@ export function useCarregar<T>(buscar: () => Promise<T>, dependencias: readonly 
   return { dados, erro, recarregar: () => setVersao(v => v + 1) };
 }
 
-export function Carregando({ texto = 'Carregando…' }: { texto?: string }) {
-  return <p className="kpi__nota" role="status">{texto}</p>;
+/**
+ * Esqueleto de carregamento: a página aparece já com a forma que vai ter,
+ * em blocos que pulsam, no lugar de um "Carregando…" solto. O texto fica só
+ * para leitor de tela.
+ */
+export type FormaEsqueleto = 'linhas' | 'tabela' | 'painel' | 'detalhe' | 'cartoes' | 'formulario' | 'tela';
+
+/** Larguras fixas para as linhas não parecerem uma grade perfeita. */
+const LARGURAS = ['92%', '74%', '84%', '58%', '88%', '66%', '80%'];
+
+function Osso({ largura, altura, className = '' }: { largura?: string; altura?: string; className?: string }) {
+  return <span className={`osso ${className}`} style={{ width: largura, height: altura }} />;
+}
+
+function OssosLinhas({ quantidade }: { quantidade: number }) {
+  return (
+    <div className="esqueleto__linhas">
+      {Array.from({ length: quantidade }, (_, i) => (
+        <Osso key={i} largura={LARGURAS[i % LARGURAS.length]} />
+      ))}
+    </div>
+  );
+}
+
+function OssoCartao({ children }: { children: ReactNode }) {
+  return <div className="cartao esqueleto__cartao">{children}</div>;
+}
+
+function OssosTabela() {
+  return (
+    <>
+      <div className="linha barra-acoes">
+        {[4.5, 6, 5.5, 5].map((l, i) => (
+          <Osso key={i} className="osso--pilula" largura={`${l}rem`} />
+        ))}
+        <span className="espaco" />
+        <Osso className="osso--botao" largura="9rem" />
+      </div>
+      <div className="tabela-caixa esqueleto__tabela">
+        <div className="esqueleto__tabela-cabeca">
+          {[40, 70, 55, 45, 50].map((l, i) => (
+            <Osso key={i} largura={`${l}%`} altura=".55rem" />
+          ))}
+        </div>
+        {Array.from({ length: 7 }, (_, i) => (
+          <div key={i} className="esqueleto__tabela-linha">
+            {[60, 85, 70, 50, 40].map((l, j) => (
+              <Osso key={j} largura={`${Math.max(30, l - ((i * 7 + j * 11) % 25))}%`} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function OssosPainel() {
+  return (
+    <>
+      <div className="pendencias">
+        {[2, 2, 4].map((linhas, i) => (
+          <div key={i} className="pendencia esqueleto__cartao">
+            <Osso largura="60%" altura="1rem" />
+            <OssosLinhas quantidade={linhas} />
+          </div>
+        ))}
+      </div>
+      <Osso largura="7rem" altura=".9rem" className="esqueleto__secao" />
+      <div className="kpis">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="kpis__item esqueleto__cartao">
+            <Osso largura="62%" altura=".55rem" />
+            <Osso largura="70%" altura="1.5rem" className="osso--valor" />
+            <Osso largura="80%" altura=".5rem" />
+          </div>
+        ))}
+      </div>
+      <Osso largura="5rem" altura=".9rem" className="esqueleto__secao" />
+      <div className="grade grade--painel">
+        <OssoCartao>
+          <Osso largura="35%" altura=".8rem" />
+          <Osso largura="100%" altura="16rem" className="osso--area" />
+        </OssoCartao>
+        <OssoCartao>
+          <Osso largura="35%" altura=".8rem" />
+          <OssosLinhas quantidade={6} />
+        </OssoCartao>
+      </div>
+    </>
+  );
+}
+
+function OssosDetalhe() {
+  return (
+    <div className="esqueleto__detalhe">
+      <div className="linha">
+        <Osso largura="7rem" altura="1.1rem" />
+        <Osso className="osso--pilula" largura="6rem" />
+      </div>
+      <div className="grade grade--resumo">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="esqueleto__linhas">
+            <Osso largura="60%" altura=".5rem" />
+            <Osso largura="80%" altura="1rem" />
+          </div>
+        ))}
+      </div>
+      <OssosLinhas quantidade={4} />
+      <Osso largura="100%" altura="5rem" className="osso--area" />
+    </div>
+  );
+}
+
+function OssosCartoes() {
+  return (
+    <div className="movel__corpo">
+      <Osso largura="55%" altura="1.5rem" />
+      <Osso largura="85%" altura=".6rem" />
+      {Array.from({ length: 3 }, (_, i) => (
+        <div key={i} className="esqueleto__opcao">
+          <Osso largura="6rem" altura="1.1rem" />
+          <Osso largura="70%" />
+          <Osso largura="40%" altura=".5rem" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OssosFormulario() {
+  return (
+    <div className="movel__corpo">
+      <Osso largura="60%" altura="1.5rem" />
+      <Osso largura="100%" altura="var(--alvo-toque)" className="osso--botao" />
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className="esqueleto__item">
+          <Osso largura={LARGURAS[i % LARGURAS.length]} />
+          <div className="linha">
+            <Osso className="osso--botao" largura="50%" />
+            <Osso className="osso--botao" largura="50%" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A casca inteira da área do gestor, enquanto a sessão é conferida. */
+function OssosTela() {
+  return (
+    <>
+      <div className="esqueleto__lateral">
+        <Osso largura="2.75rem" altura="2.75rem" className="osso--redondo" />
+        {Array.from({ length: 7 }, (_, i) => (
+          <Osso key={i} largura="2.5rem" altura="2.5rem" className="osso--icone" />
+        ))}
+      </div>
+      <main className="conteudo">
+        <OssosPainel />
+      </main>
+    </>
+  );
+}
+
+export function Esqueleto({
+  forma = 'linhas',
+  linhas = 3,
+  texto = 'Carregando…'
+}: {
+  forma?: FormaEsqueleto;
+  linhas?: number;
+  texto?: string;
+}) {
+  const corpo = {
+    linhas: <OssosLinhas quantidade={linhas} />,
+    tabela: <OssosTabela />,
+    painel: <OssosPainel />,
+    detalhe: <OssosDetalhe />,
+    cartoes: <OssosCartoes />,
+    formulario: <OssosFormulario />,
+    tela: <OssosTela />
+  }[forma];
+
+  return (
+    <div className={`esqueleto esqueleto--${forma}`} role="status" aria-busy="true">
+      <span className="oculto-leitor">{texto}</span>
+      <div aria-hidden="true">{corpo}</div>
+    </div>
+  );
 }
 
 /** Erro de campo do Zod logo abaixo do campo. */

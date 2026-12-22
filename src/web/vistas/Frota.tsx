@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { api, ErroApi, type VeiculoLista } from '../api.js';
 import {
   Aviso,
-  Carregando,
+  Esqueleto,
   ErroCampo,
   EtiquetaStatus,
   Icone,
@@ -31,7 +31,7 @@ export function Frota() {
   const [cadastrando, setCadastrando] = useState(false);
 
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
-  if (!veiculos) return <Carregando />;
+  if (!veiculos) return <Esqueleto forma="tabela" />;
 
   const lista = filtro === 'TODOS' ? veiculos : veiculos.filter(v => v.status === filtro);
 
@@ -47,7 +47,10 @@ export function Frota() {
               aria-pressed={filtro === valor}
               onClick={() => setFiltro(valor)}
             >
-              {rotulo} ({valor === 'TODOS' ? veiculos.length : veiculos.filter(v => v.status === valor).length})
+              {rotulo}{' '}
+              <span className="filtro__total">
+                {valor === 'TODOS' ? veiculos.length : veiculos.filter(v => v.status === valor).length}
+              </span>
             </button>
           ))}
         </div>
@@ -158,7 +161,7 @@ function DetalheVeiculo({ veiculo }: { veiculo: VeiculoLista }) {
 
       <h3 className="subtitulo">Histórico de status</h3>
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
-      {!historico && !erro && <Carregando />}
+      {!historico && !erro && <Esqueleto linhas={4} />}
       {historico && historico.length === 0 && <p className="kpi__nota">Sem mudanças de status registradas.</p>}
       {historico && historico.length > 0 && (
         <ul className="trilha">

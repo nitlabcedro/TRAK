@@ -43,7 +43,7 @@ await app.register(cookie, { secret: SEGREDO_SESSAO });
  * Autenticação e separação das áreas.
  *
  * - Gestor: e-mail + senha (`rotas/autenticacao.ts`).
- * - Motorista: nome + 3 primeiros dígitos do CPF (`rotas/identificacao.ts`).
+ * - Motorista: nome + senha (`rotas/identificacao.ts`); todos começam com a padrão.
  * - Fornecedor: sem conta; o token na URL abre uma OS (rotas /api/fornecedor/).
  *
  * Gestor e motorista usam o mesmo cookie de sessão; o que cada papel alcança

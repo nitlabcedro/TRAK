@@ -1,7 +1,7 @@
 /**
  * App do motorista, no celular:
  *
- * 1. identificação: nome na lista + os 3 primeiros dígitos do CPF, na tela de
+ * 1. identificação: nome na lista + senha, na tela de
  *    entrada comum (`Entrada.tsx`, perfil motorista);
  * 2. escolha do veículo entre os disponíveis (ou o que ele tirou e vai devolver);
  * 3. check-list de saída ou retorno.
@@ -23,7 +23,7 @@ import {
 } from '../api.js';
 import { MapaAvarias } from '../MapaAvarias.js';
 import { Entrada } from '../Entrada.js';
-import { Aviso, Carregando, EtiquetaOS, EtiquetaStatus, Icone, Marca, mensagemDeErro, useCarregar } from '../componentes.js';
+import { Aviso, Esqueleto, EtiquetaOS, EtiquetaStatus, Icone, Marca, mensagemDeErro, useCarregar } from '../componentes.js';
 import { data, dataHora, km } from '../formato.js';
 import { avaliarChecklist } from '../../shared/checklist.js';
 import {
@@ -81,7 +81,7 @@ export function AppMotorista() {
           </button>
         )}
       </header>
-      {estado === 'verificando' && <Carregando />}
+      {estado === 'verificando' && <Esqueleto forma="cartoes" />}
       {estado === 'escolher' && <EscolhaVeiculo aoEscolher={() => setEstado('dentro')} aoSair={() => setEstado('entrar')} />}
       {estado === 'dentro' && (
         <Inicio
@@ -118,7 +118,7 @@ function EscolhaVeiculo({ aoEscolher, aoSair }: { aoEscolher: () => void; aoSair
     }
   }
 
-  if (!dados) return <Carregando />;
+  if (!dados) return <Esqueleto forma="cartoes" />;
 
   const cartao = (v: VeiculoEscolha, devolver: boolean) => (
     <li key={v.id}>
@@ -178,7 +178,7 @@ function Inicio({ aoSair, aoTrocarVeiculo }: { aoSair: () => void; aoTrocarVeicu
     if (erro) aoSair();
   }, [erro, aoSair]);
 
-  if (!situacao) return <Carregando />;
+  if (!situacao) return <Esqueleto forma="cartoes" />;
 
   if (resultado) {
     return (
@@ -323,7 +323,7 @@ function Checklist({
   );
 
   if (erroModelo) return <Aviso tipo="erro">{erroModelo}</Aviso>;
-  if (!modelo || !avaliacao) return <Carregando />;
+  if (!modelo || !avaliacao) return <Esqueleto forma="formulario" />;
 
   const erroKm = avaliacao.erros.find(e => /hodômetro/i.test(e));
   const respondidos = modelo.itens.filter(i => respostas[i.id]).length;

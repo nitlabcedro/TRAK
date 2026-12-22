@@ -22,21 +22,37 @@
 .entrada__marca{
   position:absolute;z-index:2;top:50%;left:50%;display:flex;width:min(61%,35.625rem);
   flex-direction:column;align-items:center;transform:translate(-50%,-48%);text-align:center;color:#fff;
-  /* A marca cai sobre os rastros de luz da foto: a sombra segura a leitura. */
+  /* A marca cai sobre os rastros de luz da foto: um vidro verde translúcido
+     destaca o logo e o slogan sem esconder a foto por trás. */
+  padding:2.5rem 3rem 2.25rem;
   text-shadow:0 1px 10px rgb(3 47 22/.75)
+}
+/* O vidro fica num pseudo-elemento para que a máscara esfume só as bordas,
+   sem tocar no logo e no slogan: ele some aos poucos, sem contorno visível. */
+.entrada__marca::before{
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--raio-2xl);
+  background:linear-gradient(160deg,rgb(3 47 22/.3),rgb(6 29 23/.2));
+  -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent);
+  mask-composite:intersect
 }
 .entrada__logo{width:min(100%,24rem);filter:brightness(0) invert(1) drop-shadow(0 2px 12px rgb(3 47 22/.8))}
 .entrada__marca-traco{
   width:42%;height:1px;margin:1.75rem 0 1.1rem;
   background:linear-gradient(90deg,transparent,var(--cor-verde-claro),transparent)
 }
-.entrada__slogan{margin:0;color:rgb(255 255 255/.84);font-size:clamp(.875rem,1.25vw,1.25rem)}
+.entrada__slogan{margin:0;color:rgb(255 255 255/.94);font-size:clamp(.875rem,1.25vw,1.25rem)}
 
 /* ---------------------------------------------------------- lado do cartão */
 .entrada__conteudo{
   position:relative;min-width:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;
   padding:2.75rem clamp(1.75rem,4vw,4.625rem);overflow:hidden;background:var(--cor-fundo)
 }
+/* As faixas do fundo ficam atrás do cartão. */
+.entrada__faixas{z-index:0;pointer-events:none}
+.entrada__conteudo>.entrada-cartao{z-index:1}
 .entrada-cartao{
   position:relative;width:min(100%,33.4rem);max-height:calc(100dvh - 4rem);padding:2.75rem 2.875rem 0;
   overflow-y:auto;background:#fff;border:1px solid var(--cor-borda-suave);border-radius:var(--raio-2xl);
@@ -84,7 +100,6 @@
 }
 .entrada-campo:hover{border-color:rgb(101 166 48/.55)}
 .entrada-campo:focus-within{background:#fff;border-color:var(--cor-principal);box-shadow:0 0 0 3px rgb(7 86 24/.1)}
-.entrada-campo--curto{max-width:11rem}
 .entrada-campo__icone{
   position:absolute;left:.7rem;display:grid;place-items:center;width:2.125rem;height:2.125rem;pointer-events:none;
   border-radius:var(--raio-xs);background:var(--cor-verde-pastel);color:var(--cor-principal);font-size:1.05rem
@@ -95,7 +110,6 @@
 }
 .entrada-campo__input::placeholder{color:var(--cor-texto-secundario);opacity:.8}
 .entrada-campo__input--senha{padding-right:3.4rem}
-.entrada-campo__input--digitos{font-size:1.25rem;letter-spacing:.5em}
 .entrada-campo--lista select{appearance:none;cursor:pointer;padding-right:2.75rem}
 .entrada-campo--lista::after{
   content:"";position:absolute;right:1.1rem;width:.5rem;height:.5rem;pointer-events:none;
@@ -148,8 +162,8 @@
 @media (max-width:51.25rem){
   .entrada{display:flex;flex-direction:column;overflow:auto}
   .entrada__visual{flex:0 0 clamp(8.5rem,20dvh,11rem);min-height:0;background-position:center 45%}
-  .entrada__marca{width:min(80%,22rem);transform:translate(-50%,-50%)}
-  .entrada__logo{width:min(100%,12rem)}
+  .entrada__marca{width:min(86%,22rem);padding:.8rem 1.1rem .75rem;border-radius:var(--raio-xl);transform:translate(-50%,-50%)}
+  .entrada__logo{width:min(100%,10.5rem)}
   .entrada__marca-traco{margin:.6rem 0 .45rem}
   .entrada__slogan{font-size:.75rem}
   .entrada__conteudo{min-height:auto;flex:1;padding:1.25rem 1rem 1.75rem;overflow:visible;align-items:flex-start}

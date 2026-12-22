@@ -1,0 +1,18 @@
+{
+  "id": "/motorista",
+  "name": "TRAK Motorista",
+  "short_name": "TRAK Motorista",
+  "description": "Check-list de saída e de retorno do veículo, no celular do motorista.",
+  "lang": "pt-BR",
+  "start_url": "/motorista",
+  "scope": "/motorista",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#075618",
+  "theme_color": "#075618",
+  "icons": [
+    { "src": "/icones/motorista-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icones/motorista-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icones/motorista-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

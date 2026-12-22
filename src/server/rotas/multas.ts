@@ -106,7 +106,7 @@ export async function rotasMultas(app: FastifyInstance) {
   });
 
   /**
-   * Sugere quem estava com o veículo na data da infração, a partir da posse
+   * Sugere quem estava com o veículo na data e hora da infração, a partir da posse
    * registrada pelo check-list. Sugestão, não decisão: quem confirma é o gestor.
    */
   app.get('/api/multas/:id/condutor-provavel', async (req, reply) => {
@@ -125,7 +125,7 @@ export async function rotasMultas(app: FastifyInstance) {
     if (!posse) {
       return {
         motorista: null,
-        aviso: 'Nenhuma posse registrada para este veículo na data. Indique manualmente.'
+        aviso: 'Nenhuma posse registrada para este veículo na data e hora da infração. Indique manualmente.'
       };
     }
     const motorista = await prisma.motorista.findUnique({

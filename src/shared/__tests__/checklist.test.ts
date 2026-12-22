@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abrePosse, avaliarChecklist, avaliarVisto, type EntradaChecklist } from '../checklist.js';
+import { abrePosse, avaliarChecklist, avaliarPosseNaSaida, avaliarVisto, type EntradaChecklist } from '../checklist.js';
 import type { AvariaChecklist, ItemModeloChecklist, RespostaChecklist } from '../dominio.js';
 
 const ITENS: ItemModeloChecklist[] = [
@@ -39,6 +39,18 @@ describe('abrePosse', () => {
   });
   it('nunca abre no retorno', () => {
     expect(abrePosse('RETORNO', false, 'DISPONIVEL')).toBe(false);
+  });
+});
+
+describe('avaliarPosseNaSaida', () => {
+  it('libera a saída de veículo sem posse aberta', () => {
+    expect(avaliarPosseNaSaida(null, 1)).toEqual({ ok: true, encerraAnterior: false });
+  });
+  it('nova saída do mesmo motorista encerra a posse anterior', () => {
+    expect(avaliarPosseNaSaida({ motoristaId: 1 }, 1)).toEqual({ ok: true, encerraAnterior: true });
+  });
+  it('recusa quando o veículo está com outro motorista', () => {
+    expect(avaliarPosseNaSaida({ motoristaId: 2 }, 1).ok).toBe(false);
   });
 });
 

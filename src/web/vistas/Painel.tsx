@@ -1,8 +1,8 @@
 /** Painel de gestão à vista: a faixa "exige ação hoje" e os indicadores. */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, type PainelResposta } from '../api.js';
-import { Aviso, Carregando, Icone, useCarregar } from '../componentes.js';
+import { Aviso, Esqueleto, Icone, useCarregar, type NomeIcone } from '../componentes.js';
 import { MESES, brl, dataHora, diasRestantesTexto, km, num, plural } from '../formato.js';
 import { ROTULO_GRAVIDADE, GRAVIDADES_MULTA } from '../../shared/dominio.js';
 import type { Rota } from '../App.js';
@@ -12,7 +12,7 @@ export function Painel({ irPara }: { irPara: (rota: Rota) => void }) {
   const { dados: motoristas } = useCarregar(api.motoristas);
 
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
-  if (!painel) return <Carregando texto="Carregando indicadores…" />;
+  if (!painel) return <Esqueleto forma="painel" texto="Carregando indicadores…" />;
 
   const nomeMotorista = (id: number) =>
     motoristas?.find(m => m.id === id)?.usuario.nome ?? `Motorista ${id}`;
@@ -20,116 +20,141 @@ export function Painel({ irPara }: { irPara: (rota: Rota) => void }) {
   return (
     <>
       <AcoesDeHoje painel={painel} irPara={irPara} />
-      <Kpis painel={painel} />
 
-      <div className="grade grade--2" style={{ marginTop: '1rem' }}>
-        <CustoMensalGrafico custo={painel.custoMensal} exercicio={painel.exercicio} />
-        <PreventivaCorretiva painel={painel} />
-      </div>
+      <Secao titulo="Indicadores">
+        <Kpis painel={painel} />
+      </Secao>
 
-      <div className="grade grade--2" style={{ marginTop: '1rem' }}>
-        <MultasResumo painel={painel} />
-        <div className="cartao">
-          <div className="rotulo">Ranking de motoristas com multas</div>
-          {painel.multas.rankingMotoristas.length === 0 ? (
-            <p className="kpi__nota">Nenhuma multa com condutor indicado no exercício.</p>
-          ) : (
-            <ol className="ranking">
-              {painel.multas.rankingMotoristas.slice(0, 6).map((r, i) => (
-                <li key={r.motoristaId}>
-                  <span className="ranking__pos">{i + 1}</span>
-                  <span>{nomeMotorista(r.motoristaId)}</span>
-                  <span className="espaco" />
-                  <span className="mono">{plural(r.quantidade, 'multa', 'multas')}</span>
-                  <span className="mono ranking__valor">{brl(r.valor)}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-          <p className="kpi__nota" style={{ marginTop: '.75rem' }}>
-            O vínculo vem da posse do veículo registrada nos check-lists de saída e retorno.
-          </p>
+      <Secao titulo="Custos">
+        <div className="grade grade--painel">
+          <CustoMensalGrafico custo={painel.custoMensal} exercicio={painel.exercicio} />
+          <PreventivaCorretiva painel={painel} />
         </div>
-      </div>
+      </Secao>
+
+      <Secao titulo="Multas">
+        <div className="grade grade--painel">
+          <MultasResumo painel={painel} />
+          <RankingMotoristas painel={painel} nomeMotorista={nomeMotorista} />
+        </div>
+      </Secao>
     </>
+  );
+}
+
+/** Bloco do painel: um assunto, um título, e o que é dele logo abaixo. */
+function Secao({ titulo, total, children }: { titulo: string; total?: number; children: ReactNode }) {
+  return (
+    <section className="secao" aria-label={titulo}>
+      <h2 className="secao__titulo">
+        {titulo}
+        {total != null && <span className="etiqueta et-laranja">{total}</span>}
+      </h2>
+      {children}
+    </section>
   );
 }
 
 /* --------------------------------------------------------- exige ação hoje */
 
+type Acao = PainelResposta['acoesDeHoje'][number];
+type AcaoPreventiva = Extract<Acao, { tipo: 'PREVENTIVA' }>;
+
+function detalhePreventiva({ situacao: s }: AcaoPreventiva): string {
+  if (s.motivo === 'TEMPO' && s.diasRestantes != null)
+    return s.vencida ? 'Vencida pelo tempo' : `Em ${plural(s.diasRestantes, 'dia', 'dias')}`;
+  return s.vencida ? 'Vencida pela quilometragem' : `Em ${km(s.kmRestantes)}`;
+}
+
+/** Uma coluna por tipo de pendência: o motivo aparece uma vez no topo, e cada linha só traz o que é dela. */
 function AcoesDeHoje({ painel, irPara }: { painel: PainelResposta; irPara: (rota: Rota) => void }) {
   const acoes = painel.acoesDeHoje;
   if (acoes.length === 0) {
     return (
-      <div className="faixa-hoje faixa-hoje--tranquila">
-        <Aviso tipo="info">Nada exige ação hoje: nenhum veículo bloqueado, prazo de multa ou preventiva chegando.</Aviso>
-      </div>
+      <Aviso tipo="info">Nada exige ação hoje: nenhum veículo bloqueado, prazo de multa ou preventiva chegando.</Aviso>
     );
   }
 
+  const doTipo = <T extends Acao['tipo']>(tipo: T) => acoes.filter((a): a is Extract<Acao, { tipo: T }> => a.tipo === tipo);
+
+  const grupos: Array<{
+    titulo: string;
+    nota: string;
+    icone: NomeIcone;
+    tom: string;
+    rota: Rota;
+    linhas: Array<{ chave: number; nome: string; detalhe: string }>;
+  }> = [
+    {
+      titulo: 'Veículo bloqueado',
+      nota: 'Item crítico reprovado no check-list',
+      icone: 'cadeado',
+      tom: ' pendencia--critica',
+      rota: 'frota',
+      linhas: doTipo('VEICULO_BLOQUEADO').map(a => ({ chave: a.veiculo.id, nome: a.veiculo.placa, detalhe: a.veiculo.modelo }))
+    },
+    {
+      titulo: 'Saída impedida',
+      nota: 'Faltou item obrigatório do motorista',
+      icone: 'alerta',
+      tom: ' pendencia--critica',
+      rota: 'checklists',
+      linhas: doTipo('SAIDA_IMPEDIDA').map(a => ({
+        chave: a.saida.checklistId,
+        nome: a.saida.placa,
+        detalhe: `${a.saida.motorista} · sem ${a.saida.itens.join(', ').toLowerCase()} · ${dataHora(a.saida.em)}`
+      }))
+    },
+    {
+      titulo: 'Indicar condutor',
+      nota: 'Perdido o prazo, a pontuação fica com a empresa',
+      icone: 'usuario',
+      tom: ' pendencia--atencao',
+      rota: 'multas',
+      linhas: doTipo('PRAZO_MULTA').map(a => ({
+        chave: a.multa.id,
+        nome: `AIT ${a.multa.ait}`,
+        detalhe: diasRestantesTexto(a.diasRestantes)
+      }))
+    },
+    {
+      titulo: 'Preventiva chegando',
+      nota: 'Por quilometragem ou por tempo, o que vencer primeiro',
+      icone: 'fornecedores',
+      tom: '',
+      rota: 'frota',
+      linhas: doTipo('PREVENTIVA').map(a => ({ chave: a.veiculo.id, nome: a.veiculo.placa, detalhe: detalhePreventiva(a) }))
+    }
+  ];
+
   return (
-    <section className="faixa-hoje" aria-labelledby="faixa-hoje-titulo">
-      <div className="linha" style={{ marginBottom: '.7rem' }}>
-        <h2 id="faixa-hoje-titulo" className="rotulo">
-          Exige ação hoje
-        </h2>
-        <span className="etiqueta et-laranja">{acoes.length}</span>
-      </div>
-      <div className="grade grade--3">
-        {acoes.map(acao => {
-          if (acao.tipo === 'VEICULO_BLOQUEADO') {
-            return (
-              <button type="button" className="acao acao--critica" key={`b${acao.veiculo.id}`} onClick={() => irPara('frota')}>
-                <span className="rotulo">Veículo bloqueado</span>
-                <strong className="placa">{acao.veiculo.placa}</strong>
-                <span>{acao.veiculo.modelo} · item crítico reprovado no check-list</span>
-              </button>
-            );
-          }
-          if (acao.tipo === 'SAIDA_IMPEDIDA') {
-            return (
-              <button
-                type="button"
-                className="acao acao--critica"
-                key={`s${acao.saida.checklistId}`}
-                onClick={() => irPara('checklists')}
-              >
-                <span className="rotulo">Saída impedida</span>
-                <strong className="placa">{acao.saida.placa}</strong>
-                <span>
-                  {acao.saida.motorista} · sem {acao.saida.itens.join(', ').toLowerCase()} · {dataHora(acao.saida.em)}
+    <Secao titulo="Exige ação hoje" total={acoes.length}>
+      <div className="pendencias">
+        {grupos
+          .filter(g => g.linhas.length > 0)
+          .map(g => (
+            <div className={`pendencia${g.tom}`} key={g.titulo}>
+              <div className="pendencia__topo">
+                <span className="pendencia__icone" aria-hidden="true">
+                  <Icone nome={g.icone} />
                 </span>
-              </button>
-            );
-          }
-          if (acao.tipo === 'PRAZO_MULTA') {
-            return (
-              <button type="button" className="acao acao--atencao" key={`m${acao.multa.id}`} onClick={() => irPara('multas')}>
-                <span className="rotulo">Indicar condutor</span>
-                <strong>AIT {acao.multa.ait}</strong>
-                <span>{diasRestantesTexto(acao.diasRestantes)} · perdido o prazo, a pontuação fica com a empresa</span>
-              </button>
-            );
-          }
-          const s = acao.situacao;
-          const detalhe =
-            s.motivo === 'TEMPO' && s.diasRestantes != null
-              ? s.vencida
-                ? 'Preventiva vencida pelo tempo'
-                : `Preventiva em ${plural(s.diasRestantes, 'dia', 'dias')}`
-              : s.vencida
-                ? 'Preventiva vencida pela quilometragem'
-                : `Preventiva em ${km(s.kmRestantes)}`;
-          return (
-            <button type="button" className="acao" key={`p${acao.veiculo.id}`} onClick={() => irPara('frota')}>
-              <span className="rotulo">Preventiva chegando</span>
-              <strong className="placa">{acao.veiculo.placa}</strong>
-              <span>{detalhe}</span>
-            </button>
-          );
-        })}
+                <h3>{g.titulo}</h3>
+                <p>{g.nota}</p>
+              </div>
+              <ul>
+                {g.linhas.map(l => (
+                  <li key={l.chave}>
+                    <button type="button" onClick={() => irPara(g.rota)}>
+                      <strong>{l.nome}</strong>
+                      <span>{l.detalhe}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
       </div>
-    </section>
+    </Secao>
   );
 }
 
@@ -137,7 +162,7 @@ function AcoesDeHoje({ painel, irPara }: { painel: PainelResposta; irPara: (rota
 
 function Kpis({ painel }: { painel: PainelResposta }) {
   const { frota, multas } = painel;
-  const cartoes: Array<{ rotulo: string; valor: string; nota: string; pct?: number }> = [
+  const indicadores = [
     {
       rotulo: 'Custo total da frota',
       valor: brl(frota.custoTotal),
@@ -148,11 +173,10 @@ function Kpis({ painel }: { painel: PainelResposta }) {
     {
       rotulo: 'Veículos disponíveis',
       valor: `${frota.percentualDisponivel.toFixed(0)}%`,
-      nota: `${frota.veiculosDisponiveis} disponíveis agora`,
-      pct: frota.percentualDisponivel
+      nota: plural(frota.veiculosDisponiveis, 'disponível agora', 'disponíveis agora')
     },
     {
-      rotulo: 'OS aguardando aprovação',
+      rotulo: 'OS para aprovar',
       valor: String(frota.osAguardandoAprovacao),
       nota: frota.osAguardandoAprovacao ? `${brl(frota.valorAguardandoAprovacao)} em orçamentos` : 'Nenhuma pendência'
     },
@@ -164,17 +188,12 @@ function Kpis({ painel }: { painel: PainelResposta }) {
   ];
 
   return (
-    <div className="grade grade--kpi">
-      {cartoes.map(c => (
-        <div className="cartao" key={c.rotulo}>
+    <div className="kpis">
+      {indicadores.map(c => (
+        <div className="kpis__item" key={c.rotulo}>
           <div className="rotulo">{c.rotulo}</div>
           <div className="kpi__valor">{c.valor}</div>
           <div className="kpi__nota">{c.nota}</div>
-          {c.pct != null && (
-            <div className="kpi__barra" role="presentation">
-              <span style={{ width: `${Math.min(100, c.pct)}%` }} />
-            </div>
-          )}
         </div>
       ))}
     </div>
@@ -228,7 +247,7 @@ function CustoMensalGrafico({
     <div className="cartao">
       <div className="linha" style={{ alignItems: 'flex-start' }}>
         <div>
-          <div className="rotulo">Evolução mensal do custo</div>
+          <h3 className="cartao__titulo">Evolução mensal</h3>
           <p className="kpi__nota" style={{ margin: '.25rem 0 0' }}>
             Custo realizado de OS encerradas, {exercicio}
           </p>
@@ -239,7 +258,7 @@ function CustoMensalGrafico({
         </button>
       </div>
 
-      <div className="legenda" style={{ marginTop: '.75rem' }}>
+      <div className="legenda" style={{ margin: '1rem 0' }}>
         {SERIES.map(s => (
           <span key={s.chave}>
             <i style={{ background: s.cor }} />
@@ -386,29 +405,32 @@ function PreventivaCorretiva({ painel }: { painel: PainelResposta }) {
     { nome: 'Corretiva', valor: frota.custoCorretiva, pct: frota.percentualCorretiva, qtd: frota.quantidadeCorretivas, cor: 'var(--cor-serie-corretiva)' }
   ];
   return (
-    <div className="cartao">
-      <div className="rotulo">Preventiva × corretiva</div>
-      <p className="kpi__nota" style={{ margin: '.25rem 0 1rem' }}>
+    <div className="cartao cartao--coluna">
+      <h3 className="cartao__titulo">Preventiva × corretiva</h3>
+      <p className="kpi__nota" style={{ margin: '.25rem 0 0' }}>
         Corretiva é o custo que a preventiva poderia ter evitado.
       </p>
-      {linhas.map(l => (
-        <div key={l.nome} style={{ marginBottom: '1.1rem' }}>
-          <div className="linha" style={{ fontSize: '.8125rem', fontWeight: 700 }}>
-            <span>{l.nome}</span>
-            <span className="kpi__nota">{plural(l.qtd, 'OS', 'OS')}</span>
-            <span className="espaco" />
-            <span className="mono">{brl(l.valor)}</span>
-            <span className="kpi__nota mono">{l.pct.toFixed(1)}%</span>
-          </div>
-          <div className="kpi__barra">
-            <span style={{ width: `${l.pct}%`, background: l.cor }} />
-          </div>
-        </div>
-      ))}
-      <div className="linha kpi__nota" style={{ marginTop: '1.25rem' }}>
-        <Icone nome="info" />
-        <span>Orçamentos aprovados ainda não executados não entram aqui: só custo realizado, com nota fiscal.</span>
+      <div className="proporcao" aria-hidden="true">
+        {linhas.map(l => l.pct > 0 && <span key={l.nome} style={{ flexGrow: l.pct, background: l.cor }} />)}
       </div>
+      <dl className="proporcao__lista">
+        {linhas.map(l => (
+          <div key={l.nome}>
+            <dt>
+              <i style={{ background: l.cor }} />
+              {l.nome}
+              <span className="kpi__nota">{plural(l.qtd, 'OS', 'OS')}</span>
+            </dt>
+            <dd>
+              <span className="kpi__valor">{brl(l.valor)}</span>
+              <span className="proporcao__pct mono">{l.pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="kpi__nota cartao__pe">
+        Orçamentos aprovados ainda não executados não entram aqui: só custo realizado, com nota fiscal.
+      </p>
     </div>
   );
 }
@@ -420,8 +442,11 @@ function MultasResumo({ painel }: { painel: PainelResposta }) {
   const maior = Math.max(1, ...GRAVIDADES_MULTA.map(g => m.porGravidade[g]));
   return (
     <div className="cartao">
-      <div className="rotulo">Multas do exercício</div>
-      <div className="grade grade--resumo" style={{ margin: '.75rem 0 1rem' }}>
+      <h3 className="cartao__titulo">Situação no exercício</h3>
+      <p className="kpi__nota" style={{ margin: '.25rem 0 0' }}>
+        Valor total: {brl(m.valorTotal)}
+      </p>
+      <div className="multas-numeros">
         {[
           ['Pendentes', m.pendentes],
           ['Indicadas', m.indicadas],
@@ -429,22 +454,50 @@ function MultasResumo({ painel }: { painel: PainelResposta }) {
           ['Prazo perdido', m.prazoPerdido]
         ].map(([rotulo, valor]) => (
           <div key={rotulo}>
-            <div className="kpi__valor" style={{ fontSize: '1.4rem' }}>{valor}</div>
+            <div className="kpi__valor">{valor}</div>
             <div className="kpi__nota">{rotulo}</div>
           </div>
         ))}
       </div>
-      <div className="rotulo" style={{ marginBottom: '.5rem' }}>Por gravidade</div>
-      {GRAVIDADES_MULTA.map(g => (
-        <div className="linha" key={g} style={{ fontSize: '.75rem', marginBottom: '.4rem' }}>
-          <span style={{ width: '5.5rem' }}>{ROTULO_GRAVIDADE[g]}</span>
-          <div className="kpi__barra" style={{ flex: 1, marginTop: 0 }}>
-            <span style={{ width: `${(m.porGravidade[g] / maior) * 100}%` }} />
-          </div>
-          <span className="mono" style={{ width: '1.5rem', textAlign: 'right' }}>{m.porGravidade[g]}</span>
-        </div>
-      ))}
-      <p className="kpi__nota" style={{ marginTop: '.75rem' }}>Valor total: {brl(m.valorTotal)}</p>
+      <div className="rotulo">Por gravidade</div>
+      <ul className="gravidades">
+        {GRAVIDADES_MULTA.map(g => (
+          <li key={g}>
+            <span>{ROTULO_GRAVIDADE[g]}</span>
+            <div className="kpi__barra">
+              <span style={{ width: `${(m.porGravidade[g] / maior) * 100}%` }} />
+            </div>
+            <span className="mono">{m.porGravidade[g]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function RankingMotoristas({ painel, nomeMotorista }: { painel: PainelResposta; nomeMotorista: (id: number) => string }) {
+  const ranking = painel.multas.rankingMotoristas;
+  return (
+    <div className="cartao cartao--coluna">
+      <h3 className="cartao__titulo">Motoristas com mais multas</h3>
+      {ranking.length === 0 ? (
+        <p className="kpi__nota">Nenhuma multa com condutor indicado no exercício.</p>
+      ) : (
+        <ol className="ranking">
+          {ranking.slice(0, 6).map((r, i) => (
+            <li key={r.motoristaId}>
+              <span className="ranking__pos">{i + 1}</span>
+              <span>{nomeMotorista(r.motoristaId)}</span>
+              <span className="espaco" />
+              <span className="mono ranking__qtd">{plural(r.quantidade, 'multa', 'multas')}</span>
+              <span className="mono ranking__valor">{brl(r.valor)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="kpi__nota cartao__pe">
+        O vínculo vem da posse do veículo registrada nos check-lists de saída e retorno.
+      </p>
     </div>
   );
 }

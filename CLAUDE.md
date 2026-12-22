@@ -24,13 +24,20 @@ Não improvisar cores. Tokens no `:root` de `src/web/app.css`.
 | Eixo | Regra |
 |---|---|
 | Verde | `#075618` institucional · hover `#064a15` · profundidade `#032f16` · destaque `#65a630` |
-| Fundo | Creme `#f5f4ef`. Nunca branco puro na área de aplicação; cartões brancos sobre o creme |
+| Fundo | Cinza-claro `#eceeec` (`--cor-fundo`, decisão de 21/12/2026) com faixas onduladas verdes (`FaixasFundo`). Nunca branco puro na área de aplicação; cartões brancos sobre o cinza |
 | Tipografia | **Foco Trial** nos títulos, **Lato** no corpo. Micro-rótulos em CAIXA ALTA, 0,625 rem, peso 900, `letter-spacing` 0,1 em |
 | Cantos | Nada quadrado: 0,75 rem em controles, 1,25–1,5 rem em cartões e modais, 999 px em pílulas |
 | Sombras | Sempre esverdeadas — `rgb(7 86 24 / α)`, nunca preto neutro |
 | Movimento | 180 ms nas interações, 260 ms nos painéis, `cubic-bezier(.22,1,.36,1)`. Sem bounce |
 
 Valor literal de cor no código é desvio: use o token.
+
+Decisões de layout da área do gestor (22/12/2026): as páginas **não têm título nem
+descrição visíveis** no topo (o `h1` fica só para leitor de tela; a barra lateral diz
+onde se está); a barra lateral é verde profundo, com a logo branca; os indicadores do
+painel ficam numa superfície só (`.kpis`), separados por fios. O painel mostra
+todos os dados (não cortar para "limpar"), em quatro seções: ação hoje, com uma coluna
+por tipo de pendência, indicadores, custos e multas.
 
 ## Máquina de estados da OS
 
@@ -53,7 +60,8 @@ Guardas já implementadas e testadas em `os-maquina.ts`:
 
 O status do veículo depois de uma transição sai de `statusVeiculoApos`: o
 bloqueio por item crítico só cai quando a OS do bloqueio é **encerrada** —
-cancelar, reprovar ou encerrar outra OS não libera o veículo. Toda escrita de
+cancelar ou reprovar não libera. Se ela foi cancelada ou reprovada, só libera o
+encerramento de uma corretiva aberta depois dela (preventiva ou OS mais antiga não). Toda escrita de
 status passa por `server/servicos/status-veiculo.ts`, que grava o histórico.
 
 As ações sobre multa (indicar, boleto, pagamento, recurso, quem arca) passam
@@ -85,7 +93,7 @@ por `avaliarAcaoMulta` em `src/shared/multas.ts`, do mesmo jeito.
 
 ## Estado atual
 
-Pronto e testado (128 testes em `npm test`):
+Pronto e testado (173 testes em `npm test`):
 
 - `src/shared/` inteiro — domínio, máquina de estados, check-list, multas,
   identificação por CPF, separação de acesso gestor × motorista (`acesso.ts`), indicadores (com a faixa "exige ação hoje") e Zod;
@@ -93,11 +101,22 @@ Pronto e testado (128 testes em `npm test`):
 - `prisma/schema.prisma` com todas as entidades, histórico de status do veículo e o seed;
 - rotas de painel, OS, check-list, multas, identificação e portal do fornecedor;
 - token do fornecedor com HMAC, expiração, revogação e registro de acessos;
-- motorista entra com nome + 3 primeiros dígitos do CPF (`rotas/identificacao.ts`)
-  e depois escolhe o veículo em `veiculosParaMotorista` (os que estão com ele
-  e os disponíveis sem posse aberta). Cookie assinado de 12 h, bloqueio de
-  15 min após 5 erros; o gestor desbloqueia em `POST /api/usuarios/:id/desbloquear`.
-  Prefixos do seed: Carlos 123, Jonas 284, Patrícia 357, Alan 412, Rosa 569, Wesley 631.
+- fornecedores (`shared/fornecedores.ts`): ficha com desempenho (custo realizado, ticket,
+  prazo médio do direcionamento à conclusão, orçado × realizado), edição e desativação
+  (`avaliarAtivacaoFornecedor`: não desativa com OS em andamento; inativo some da lista de
+  direcionar, `GET /api/fornecedores?todos=1` traz todos). Ao direcionar a OS, o botão
+  "Enviar pelo WhatsApp/e-mail" abre a mensagem pronta (`linkEnvioFornecedor`); o envio
+  ainda é feito pelo gestor, não pelo servidor;
+- motorista entra com nome + senha (`rotas/identificacao.ts`) e depois escolhe o
+  veículo em `veiculosParaMotorista` (os que estão com ele e os disponíveis sem
+  posse aberta). Todo motorista começa com a senha padrão `labc3dro`
+  (`SENHA_PADRAO_USUARIOS` em `servicos/senha.ts`; o cadastro e o seed a gravam),
+  sem troca obrigatória. O gestor digita a nova senha de alguém em
+  `POST /api/usuarios/:id/senha` (botão "Redefinir senha" em `#/motoristas`); a regra
+  é `avaliarRedefinicaoSenha` (mínimo de 6 caracteres; a do administrador, papel
+  GESTOR, não se redefine por ali) e redefinir também desfaz o bloqueio. Cookie
+  assinado de 12 h, bloqueio de 15 min após 5 erros; o gestor desbloqueia em
+  `POST /api/usuarios/:id/desbloquear`.
 - gestor entra com e-mail + senha (`rotas/autenticacao.ts`, scrypt em
   `servicos/senha.ts`, mesmo bloqueio de 5 erros). Seed: `transportes@labcedro.com.br`,
   senha `cedro2026` (ou `SENHA_GESTOR_INICIAL`). Os dois usam a tela `Entrada.tsx`
@@ -110,6 +129,11 @@ Pronto e testado (128 testes em `npm test`):
   em `/motorista` (identificação → check-list → resultado) e portal do
   fornecedor em `/fornecedor/:token`. Não há protótipo anterior: a
   especificação é este arquivo mais as regras de `src/shared/`;
+- PWA: dois apps instaláveis na mesma página — **TRAK** (gestor, `manifest-gestor`,
+  ícone creme) e **TRAK Motorista** (`manifest-motorista`, início e escopo em
+  `/motorista`, ícone verde). O `index.html` escolhe o manifesto pelo caminho; o
+  portal do fornecedor não instala. `public/sw.js` só mostra `offline.html` sem
+  rede: API e dados nunca vão para cache. Instalar exige HTTPS (ou localhost);
 - a posse só abre no check-list de saída de veículo liberado (`abrePosse`):
   veículo bloqueado não sai, então não ganha condutor;
 - barra lateral fixa: aberta com rótulos a partir de 75 rem, só ícones abaixo
@@ -119,8 +143,9 @@ Pronto e testado (128 testes em `npm test`):
 
 A terminar:
 
-- Troca e redefinição de senha do gestor: não há tela nem rota. Hoje a senha
-  sai do seed; "Esqueci minha senha" só orienta a procurar o administrador.
+- Troca de senha do administrador (o gestor do seed): não há tela nem rota. Hoje
+  a senha sai do seed; "Esqueci minha senha" só orienta a procurar o Setor. O
+  motorista também não troca a própria senha: quem troca é o gestor.
 - Documentação do veículo com vencimento e anexos de OS (orçamento, NF, fotos)
   estão na especificação e ainda não têm modelo nem rota.
 - A contagem de tentativas de identificação não é
@@ -130,9 +155,11 @@ A terminar:
 
 - **Identificação do motorista:** sem SSO e sem QR Code — os motoristas não
   têm e-mail corporativo. O motorista escolhe o nome numa lista e confirma com
-  os **3 primeiros dígitos do CPF** (decisão de 18/12/2026, substituiu o PIN);
-  em seguida escolhe o veículo numa lista dos disponíveis. São só 1.000
-  combinações: a defesa é o bloqueio após 5 erros, que o gestor desfaz.
+  a **senha** (decisão de 21/12/2026, substituiu os 3 primeiros dígitos do CPF,
+  que já tinham substituído o PIN); em seguida escolhe o veículo numa lista dos
+  disponíveis. Todos começam com a senha padrão, sem troca obrigatória, e o
+  gestor redefine a de cada um digitando a nova. Como a senha padrão é conhecida
+  de todos, a defesa é o bloqueio após 5 erros, que o gestor desfaz.
 - **Check-list de saída e de retorno.** A posse abre na saída e fecha no retorno.
 - **O check-list digital reproduz os formulários do SGQ** FOR.TRA.0001 rev. 4
   (carros) e FOR.TRA.0004 rev. 3 (motos): mesmos itens, na mesma ordem, com
@@ -143,6 +170,8 @@ A terminar:
   (`#/checklists`, uma vez só, por `avaliarVisto`).
 - **Prazo de indicação digitado da notificação.** O gestor informa a data
   impressa; `PRAZO_INDICACAO_DIAS` (30) é só a sugestão de preenchimento.
+- **A multa é lançada com data e hora da infração** (22/12/2026): a hora impressa na
+  notificação é o que permite sugerir o condutor certo quando o carro troca de mão no dia.
 - **Multas por lançamento manual** na v1. Importação ou DETRAN/SENATRAN entram
   depois como mais uma rota de entrada, sem mudar o modelo.
 

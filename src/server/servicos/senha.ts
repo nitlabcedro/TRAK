@@ -1,10 +1,17 @@
 /**
- * Senha do gestor: scrypt com sal aleatório, comparação em tempo constante.
- * Formato guardado: `scrypt$<sal hex>$<hash hex>`.
+ * Senhas de todos os usuários: scrypt com sal aleatório, comparação em tempo
+ * constante. Formato guardado: `scrypt$<sal hex>$<hash hex>`.
  */
 
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+
+/**
+ * Com que senha todo usuário novo começa, menos o administrador (o gestor do
+ * seed, que tem a própria). Não há troca obrigatória: o gestor redefine a de
+ * cada um em `POST /api/usuarios/:id/senha`.
+ */
+export const SENHA_PADRAO_USUARIOS = process.env.SENHA_PADRAO_USUARIOS ?? 'labc3dro';
 
 const scrypt = promisify(scryptCb) as (senha: string, sal: Buffer, tamanho: number) => Promise<Buffer>;
 const TAMANHO = 64;

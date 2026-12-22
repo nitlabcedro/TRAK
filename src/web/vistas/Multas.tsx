@@ -8,7 +8,7 @@ import { useState, type FormEvent } from 'react';
 import { api, ErroApi, type MultaLista } from '../api.js';
 import {
   Aviso,
-  Carregando,
+  Esqueleto,
   ErroCampo,
   EtiquetaGravidade,
   EtiquetaMulta,
@@ -19,9 +19,10 @@ import {
   useCarregar,
   useToast
 } from '../componentes.js';
-import { brl, data, deInputData, diasRestantesTexto, paraInputData } from '../formato.js';
+import { brl, data, dataHora, deInputData, deInputDataHora, diasRestantesTexto, paraInputData } from '../formato.js';
 import { GRAVIDADES_MULTA, ROTULO_GRAVIDADE, diasAte, sugerirPrazoIndicacao, type EstadoMulta } from '../../shared/dominio.js';
 import { avaliarAcaoMulta, type AcaoMulta } from '../../shared/multas.js';
+import { lerNumero } from '../../shared/numeros.js';
 
 const AGUARDANDO = new Set<EstadoMulta>(['NOVA', 'NOTIFICADA']);
 
@@ -40,7 +41,7 @@ export function Multas() {
   const [cadastrando, setCadastrando] = useState(false);
 
   if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
-  if (!multas) return <Carregando />;
+  if (!multas) return <Esqueleto forma="tabela" />;
 
   const hoje = new Date();
   const teste = FILTROS.find(f => f.id === filtro)!.teste;
@@ -59,7 +60,7 @@ export function Multas() {
               aria-pressed={filtro === f.id}
               onClick={() => setFiltro(f.id)}
             >
-              {f.rotulo} ({multas.filter(f.teste).length})
+              {f.rotulo} <span className="filtro__total">{multas.filter(f.teste).length}</span>
             </button>
           ))}
         </div>
@@ -193,7 +194,7 @@ function DetalheMulta({ multa, aoMudar }: { multa: MultaLista; aoMudar: () => vo
         </div>
         <div>
           <div className="rotulo">Infração</div>
-          {data(multa.cometidaEm)}
+          {dataHora(multa.cometidaEm)}
           <div className="kpi__nota">{multa.local}</div>
         </div>
         <div>
@@ -289,12 +290,12 @@ function IndicarCondutor({ multa, aoMudar }: { multa: MultaLista; aoMudar: () =>
   return (
     <form className="cartao cartao--interno formulario" onSubmit={indicar}>
       <div className="rotulo">Indicar condutor</div>
-      {!sugestao && <Carregando texto="Procurando quem estava com o veículo…" />}
+      {!sugestao && <Esqueleto linhas={2} texto="Procurando quem estava com o veículo…" />}
       {sugestao?.motorista && (
         <Aviso tipo="info">
           Condutor provável: <strong>{sugestao.motorista.usuario.nome}</strong>, com a posse do veículo desde{' '}
-          {data(sugestao.inicioEm)}
-          {sugestao.fimEm ? ` até ${data(sugestao.fimEm)}` : ' (ainda com ele)'}. É uma sugestão: confira antes de indicar.
+          {dataHora(sugestao.inicioEm)}
+          {sugestao.fimEm ? ` até ${dataHora(sugestao.fimEm)}` : ' (ainda com ele)'}. É uma sugestão: confira antes de indicar.
         </Aviso>
       )}
       {sugestao && !sugestao.motorista && <Aviso tipo="atencao">{sugestao.aviso}</Aviso>}
@@ -352,6 +353,8 @@ function LancarMulta({ aoSalvar }: { aoSalvar: () => void }) {
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const dia = String(f.get('diaInfracao') ?? '');
+    const hora = String(f.get('horaInfracao') ?? '');
     setEnviando(true);
     setErro(null);
     setCampos({});
@@ -360,9 +363,9 @@ function LancarMulta({ aoSalvar }: { aoSalvar: () => void }) {
         ait: String(f.get('ait') ?? ''),
         veiculoId: Number(f.get('veiculoId')),
         gravidade: f.get('gravidade'),
-        valor: Number(String(f.get('valor') ?? '').replace(',', '.')),
+        valor: lerNumero(String(f.get('valor') ?? '')),
         local: String(f.get('local') ?? ''),
-        cometidaEm: f.get('cometidaEm') ? deInputData(String(f.get('cometidaEm'))) : undefined,
+        cometidaEm: dia && hora ? deInputDataHora(dia, hora) : undefined,
         recebidaEm: recebidaEm ? deInputData(recebidaEm) : undefined,
         prazoIndicacao: prazo ? deInputData(prazo) : undefined
       });
@@ -421,16 +424,21 @@ function LancarMulta({ aoSalvar }: { aoSalvar: () => void }) {
         </div>
         <div className="campo-grupo">
           <label htmlFor="m-com">Data da infração</label>
-          <input id="m-com" name="cometidaEm" type="date" className="campo" max={hoje} required />
+          <input id="m-com" name="diaInfracao" type="date" className="campo" max={hoje} required />
           <ErroCampo erros={campos.cometidaEm} />
+        </div>
+        <div className="campo-grupo">
+          <label htmlFor="m-hora">Hora da infração</label>
+          <input id="m-hora" name="horaInfracao" type="time" className="campo" required />
+          <span className="kpi__nota">Impressa na notificação: é ela que indica quem estava com o veículo.</span>
         </div>
         <div className="campo-grupo">
           <label htmlFor="m-rec">Recebimento da notificação</label>
           <input id="m-rec" type="date" className="campo" value={recebidaEm} onChange={e => mudarRecebimento(e.target.value)} required />
           <ErroCampo erros={campos.recebidaEm} />
         </div>
-        <div className="campo-grupo campo-grupo--largo">
-          <label htmlFor="m-prazo">Prazo de indicação impresso na notificação</label>
+        <div className="campo-grupo">
+          <label htmlFor="m-prazo">Prazo de indicação</label>
           <input
             id="m-prazo"
             type="date"

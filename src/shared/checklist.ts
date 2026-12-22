@@ -148,6 +148,22 @@ export function abrePosse(
   return momento === 'SAIDA' && !retido && statusAntes !== 'BLOQUEADO';
 }
 
+/**
+ * Um veículo tem no máximo uma posse aberta. Na saída:
+ * - com outro motorista: recusa, senão o retorno fecharia só uma das posses e
+ *   o veículo sumiria da lista;
+ * - com o próprio motorista: ele esqueceu o retorno (ou enviou duas vezes), e
+ *   a posse anterior é encerrada antes de a nova começar.
+ */
+export function avaliarPosseNaSaida(
+  posseAberta: { motoristaId: number } | null,
+  motoristaId: number
+): { ok: true; encerraAnterior: boolean } | { ok: false; motivo: string } {
+  if (!posseAberta) return { ok: true, encerraAnterior: false };
+  if (posseAberta.motoristaId === motoristaId) return { ok: true, encerraAnterior: true };
+  return { ok: false, motivo: 'Este veículo já saiu com outro motorista. Escolha outro da lista.' };
+}
+
 /** O visto do Setor de Transporte é dado uma vez; não se sobrescreve quem conferiu. */
 export function avaliarVisto(checklist: { vistoEm: Date | null }): { ok: true } | { ok: false; motivo: string } {
   return checklist.vistoEm ? { ok: false, motivo: 'Este check-list já recebeu o visto do Setor de Transporte.' } : { ok: true };

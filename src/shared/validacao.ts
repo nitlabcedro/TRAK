@@ -4,8 +4,9 @@
  */
 
 import { z } from 'zod';
-import { ESTADOS_OS, GRAVIDADES_MULTA, NIVEIS_COMBUSTIVEL, TIPOS_AVARIA } from './dominio.js';
-import { cpfValido, normalizarCpf } from './identificacao.js';
+import { ESTADOS_OS, GRAVIDADES_MULTA, NIVEIS_COMBUSTIVEL, TIPOS_AVARIA, diasAte } from './dominio.js';
+import { TAMANHO_MAXIMO_SENHA, cpfValido, normalizarCpf, problemaNaSenha } from './identificacao.js';
+import { telefoneWhatsApp } from './fornecedores.js';
 
 export const placaSchema = z
   .string()
@@ -97,7 +98,10 @@ export const registrarMultaSchema = z
     gravidade: gravidadeSchema,
     valor: z.number().positive(),
     local: z.string().trim().min(2),
-    cometidaEm: z.coerce.date(),
+    /** Com a hora: é ela que diz quem estava com o veículo. */
+    cometidaEm: z.coerce
+      .date({ errorMap: () => ({ message: 'Informe a data e a hora da infração.' }) })
+      .refine(d => d.getTime() <= Date.now(), 'A infração não pode estar no futuro.'),
     recebidaEm: z.coerce.date(),
     /** Digitado da notificação: o prazo varia por órgão autuador. */
     // coerce transforma ausente em data inválida: a mensagem precisa cobrir os dois casos.
@@ -106,14 +110,15 @@ export const registrarMultaSchema = z
     })
   })
   .superRefine((m, ctx) => {
-    if (m.recebidaEm < m.cometidaEm) {
+    // Por dia: do recebimento e do prazo só se conhece a data.
+    if (diasAte(m.cometidaEm, m.recebidaEm) < 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['recebidaEm'],
         message: 'A notificação não pode ter sido recebida antes da infração.'
       });
     }
-    if (m.prazoIndicacao < m.recebidaEm) {
+    if (diasAte(m.recebidaEm, m.prazoIndicacao) < 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['prazoIndicacao'],
@@ -142,12 +147,20 @@ export const cpfSchema = z
   .refine(cpfValido, 'CPF inválido: confira os 11 dígitos.');
 
 /**
- * O motorista não tem e-mail: escolhe o nome numa lista e confirma com os 3
- * primeiros dígitos do CPF. O veículo é escolhido depois, entre os disponíveis.
+ * O motorista não tem e-mail: escolhe o nome numa lista e confirma com a senha
+ * (todos começam com a padrão). O veículo é escolhido depois, entre os disponíveis.
  */
 export const identificarMotoristaSchema = z.object({
   usuarioId: z.number().int().positive(),
-  cpfInicio: z.string().regex(/^\d{3}$/, 'Informe os 3 primeiros dígitos do CPF.')
+  senha: z.string().min(1, 'Informe a senha.').max(TAMANHO_MAXIMO_SENHA)
+});
+
+/** O gestor digita a nova senha de um usuário. Não é aparada: espaço também é caractere. */
+export const redefinirSenhaSchema = z.object({
+  senha: z.string().superRefine((senha, ctx) => {
+    const problema = problemaNaSenha(senha);
+    if (problema) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problema });
+  })
 });
 export type IdentificarMotorista = z.infer<typeof identificarMotoristaSchema>;
 
@@ -183,7 +196,8 @@ export const fornecedorSchema = z
     const ok =
       f.canal === 'EMAIL'
         ? z.string().email().safeParse(f.contato).success
-        : f.contato.replace(/\D/g, '').length >= 10;
+        : // O mesmo critério que monta o link do WhatsApp: cadastrou, dá para enviar.
+          telefoneWhatsApp(f.contato) !== null;
     if (!ok) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -193,6 +207,9 @@ export const fornecedorSchema = z
     }
   });
 export type CadastrarFornecedor = z.infer<typeof fornecedorSchema>;
+
+/** Ativar ou desativar uma oficina; a regra está em avaliarAtivacaoFornecedor. */
+export const ativarFornecedorSchema = z.object({ ativo: z.boolean({ required_error: 'Informe se o fornecedor fica ativo.' }) });
 
 export const concluirOSFornecedorSchema = z.object({
   valorRealizado: z.number().positive('O valor realizado precisa ser maior que zero.'),

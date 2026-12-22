@@ -2,7 +2,7 @@
  * Raiz do front. Três portas de entrada:
  *
  * - `/fornecedor/:token` — portal do fornecedor, sem conta (link enviado por OS);
- * - `/motorista` — celular do motorista: nome + 3 primeiros dígitos do CPF, veículo e check-list;
+ * - `/motorista` — celular do motorista: nome + senha, veículo e check-list;
  * - o resto — aplicação do gestor (e-mail + senha), com navegação por hash (#/painel, #/os…).
  *
  * Sem sessão, gestor e motorista caem na mesma tela de entrada (`Entrada.tsx`),
@@ -12,7 +12,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, EVENTO_SESSAO_ENCERRADA, type PainelResposta, type Sessao } from './api.js';
-import { Carregando, Icone, Marca, ProvedorToast, type NomeIcone } from './componentes.js';
+import { Esqueleto, FaixasFundo, Icone, Marca, ProvedorToast, type NomeIcone } from './componentes.js';
 import { Entrada } from './Entrada.js';
 import { Painel } from './vistas/Painel.js';
 import { Frota } from './vistas/Frota.js';
@@ -25,14 +25,14 @@ import { PortalFornecedorVista } from './fornecedor/Portal.js';
 
 export type Rota = 'painel' | 'frota' | 'checklists' | 'os' | 'multas' | 'fornecedores' | 'motoristas';
 
-const VISTAS: Record<Rota, { titulo: string; subtitulo: string; icone: NomeIcone; rotulo: string }> = {
-  painel: { titulo: 'Painel de gestão à vista', subtitulo: 'Custo, disponibilidade e o que exige ação hoje', icone: 'painel', rotulo: 'Painel' },
-  frota: { titulo: 'Frota', subtitulo: 'Veículos, status e plano de preventiva', icone: 'frota', rotulo: 'Frota' },
-  checklists: { titulo: 'Check-lists', subtitulo: 'Conferência e visto do Setor de Transporte (FOR.TRA.0001 e 0004)', icone: 'checklist', rotulo: 'Check-lists' },
-  os: { titulo: 'Ordens de serviço', subtitulo: 'Da solicitação ao recebimento do veículo', icone: 'os', rotulo: 'Ordens (OS)' },
-  multas: { titulo: 'Multas', subtitulo: 'O gargalo é o prazo de indicação do condutor', icone: 'multas', rotulo: 'Multas' },
-  fornecedores: { titulo: 'Fornecedores', subtitulo: 'Oficinas que recebem OS por link', icone: 'fornecedores', rotulo: 'Fornecedores' },
-  motoristas: { titulo: 'Motoristas', subtitulo: 'Cadastro, CNH e acesso pelo CPF', icone: 'motoristas', rotulo: 'Motoristas' }
+const VISTAS: Record<Rota, { titulo: string; icone: NomeIcone; rotulo: string }> = {
+  painel: { titulo: 'Painel de gestão à vista', icone: 'painel', rotulo: 'Painel' },
+  frota: { titulo: 'Frota', icone: 'frota', rotulo: 'Frota' },
+  checklists: { titulo: 'Check-lists', icone: 'checklist', rotulo: 'Check-lists' },
+  os: { titulo: 'Ordens de serviço', icone: 'os', rotulo: 'Ordens (OS)' },
+  multas: { titulo: 'Multas', icone: 'multas', rotulo: 'Multas' },
+  fornecedores: { titulo: 'Fornecedores', icone: 'fornecedores', rotulo: 'Fornecedores' },
+  motoristas: { titulo: 'Motoristas', icone: 'motoristas', rotulo: 'Motoristas' }
 };
 
 function rotaDoHash(): Rota {
@@ -47,7 +47,7 @@ export function App() {
   return (
     <ProvedorToast>
       <div className="fundo" aria-hidden="true">
-        <div className="fundo__grade" />
+        <FaixasFundo />
         <div className="fundo__forma fundo__forma--v" />
         <div className="fundo__forma fundo__forma--l" />
         <div className="fundo__forma fundo__forma--a" />
@@ -107,7 +107,7 @@ function AppGestor() {
     window.location.hash = `/${r}`;
   };
 
-  if (sessao === 'verificando') return <Carregando />;
+  if (sessao === 'verificando') return <Esqueleto forma="tela" />;
   if (sessao === 'entrar') {
     return (
       <Entrada
@@ -134,8 +134,8 @@ function AppGestor() {
     <>
       <nav className="lateral" aria-label="Navegação principal">
         <div className="lateral__marca">
-          <Marca variante="simbolo" className="lateral__marca-simbolo" />
-          <Marca className="lateral__marca-logo" />
+          <Marca variante="simbolo" clara className="lateral__marca-simbolo" />
+          <Marca clara className="lateral__marca-logo" />
         </div>
         <div className="lateral__nav">
           {(Object.keys(VISTAS) as Rota[]).map(r => (
@@ -172,15 +172,8 @@ function AppGestor() {
       </nav>
 
       <main className="conteudo" key={rota}>
-        <header className="cabecalho">
-          <div>
-            <h1>{vista.titulo}</h1>
-            <p>
-              {vista.subtitulo}
-              {rota === 'painel' && contagem ? ` · exercício de ${contagem.exercicio}` : ''}
-            </p>
-          </div>
-        </header>
+        {/* Sem cabeçalho visível: a barra lateral já diz onde se está. O título fica para o leitor de tela. */}
+        <h1 className="oculto-leitor">{vista.titulo}</h1>
         <div className="vista ativa">
           {rota === 'painel' && <Painel irPara={irPara} />}
           {rota === 'frota' && <Frota />}

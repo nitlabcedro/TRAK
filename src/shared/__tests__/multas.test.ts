@@ -174,4 +174,23 @@ describe('cadastro da multa', () => {
     const r = registrarMultaSchema.safeParse({ ...base, recebidaEm: '2026-10-01', prazoIndicacao: '2026-12-05' });
     expect(r.success).toBe(false);
   });
+
+  it('aceita infração à tarde notificada no mesmo dia (o recebimento só tem a data)', () => {
+    const r = registrarMultaSchema.safeParse({
+      ...base,
+      cometidaEm: '2026-11-10T15:40:00',
+      recebidaEm: '2026-11-10T12:00:00',
+      prazoIndicacao: '2026-12-05T12:00:00'
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it('exige data e hora da infração, e não aceita o futuro', () => {
+    const erros = (cometidaEm: unknown) => {
+      const r = registrarMultaSchema.safeParse({ ...base, cometidaEm, recebidaEm: '2099-01-10', prazoIndicacao: '2099-02-10' });
+      return r.success ? undefined : r.error.flatten().fieldErrors.cometidaEm;
+    };
+    expect(erros(undefined)).toEqual(['Informe a data e a hora da infração.']);
+    expect(erros('2099-01-01T10:00:00')).toEqual(['A infração não pode estar no futuro.']);
+  });
 });

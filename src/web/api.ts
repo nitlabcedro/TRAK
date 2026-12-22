@@ -6,6 +6,7 @@
  */
 
 import type { AcaoHoje, IndicadoresFrota, IndicadoresMultas, CustoMensal } from '../shared/indicadores.js';
+import type { IndicadoresFornecedor } from '../shared/fornecedores.js';
 import type {
   CanalFornecedor,
   EstadoMulta,
@@ -101,6 +102,8 @@ async function requisitar<T>(caminho: string, init?: RequestInit): Promise<T> {
 
 const enviar = <T>(caminho: string, corpo: unknown = {}) =>
   requisitar<T>(caminho, { method: 'POST', body: JSON.stringify(corpo) });
+const substituir = <T>(caminho: string, corpo: unknown) =>
+  requisitar<T>(caminho, { method: 'PUT', body: JSON.stringify(corpo) });
 
 /* ------------------------------------------------------------------ tipos */
 
@@ -147,7 +150,27 @@ export interface Fornecedor {
   especialidade: string;
   canal: CanalFornecedor;
   contato: string;
+  ativo: boolean;
   _count?: { ordens: number };
+}
+
+/** Ficha do fornecedor: dados, OS recebidas e desempenho (shared/fornecedores.ts). */
+export interface FornecedorFicha extends Fornecedor {
+  ordens: Array<{
+    id: number;
+    numero: number;
+    tipo: TipoManutencao;
+    estado: EstadoOS;
+    descricao: string;
+    veiculo: { placa: string; modelo: string };
+    valorOrcado: number | null;
+    valorRealizado: number | null;
+    abertaEm: string;
+    direcionadaEm: string | null;
+    concluidaEm: string | null;
+    encerradaEm: string | null;
+  }>;
+  indicadores: IndicadoresFornecedor;
 }
 
 export interface OrdemLista {
@@ -327,10 +350,17 @@ export const api = {
 
   fornecedores: () => requisitar<Fornecedor[]>('/api/fornecedores'),
   cadastrarFornecedor: (corpo: unknown) => enviar<Fornecedor>('/api/fornecedores', corpo),
+  /** Ativos e inativos, para a página de Fornecedores. */
+  todosFornecedores: () => requisitar<Fornecedor[]>('/api/fornecedores?todos=1'),
+  fichaFornecedor: (id: number) => requisitar<FornecedorFicha>(`/api/fornecedores/${id}`),
+  editarFornecedor: (id: number, corpo: unknown) => substituir<Fornecedor>(`/api/fornecedores/${id}`, corpo),
+  ativarFornecedor: (id: number, ativo: boolean) => enviar<Fornecedor>(`/api/fornecedores/${id}/ativo`, { ativo }),
 
   motoristas: () => requisitar<Motorista[]>('/api/motoristas'),
   cadastrarMotorista: (corpo: unknown) => enviar<{ id: number }>('/api/motoristas', corpo),
   desbloquearIdentificacao: (usuarioId: number) => enviar<{ ok: true }>(`/api/usuarios/${usuarioId}/desbloquear`),
+  redefinirSenha: (usuarioId: number, senha: string) =>
+    enviar<{ ok: true }>(`/api/usuarios/${usuarioId}/senha`, { senha }),
 
   ordens: (filtro = '') => requisitar<OrdemLista[]>(`/api/os${filtro}`),
   ordem: (id: number) => requisitar<OrdemDetalhe>(`/api/os/${id}`),
@@ -356,7 +386,7 @@ export const api = {
     enviar<MultaLista>(`/api/multas/${id}/responsavel`, { responsavel }),
 
   opcoesIdentificacao: () => requisitar<OpcoesIdentificacao>('/api/identificacao/opcoes'),
-  identificar: (corpo: { usuarioId: number; cpfInicio: string }) =>
+  identificar: (corpo: { usuarioId: number; senha: string }) =>
     enviar<{ usuario: { id: number; nome: string } }>('/api/identificacao', corpo),
   entrarGestor: (corpo: { email: string; senha: string }) =>
     enviar<{ usuario: { id: number; nome: string; papel: 'GESTOR' } }>('/api/entrar', corpo),

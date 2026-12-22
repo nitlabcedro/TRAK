@@ -35,6 +35,11 @@ export function deInputData(valor: string): string {
   return new Date(`${valor}T12:00:00`).toISOString();
 }
 
+/** Data e hora locais de `<input type="date">` e `<input type="time">`. */
+export function deInputDataHora(dia: string, hora: string): string {
+  return new Date(`${dia}T${hora}`).toISOString();
+}
+
 export const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
 export function plural(n: number, um: string, varios: string) {

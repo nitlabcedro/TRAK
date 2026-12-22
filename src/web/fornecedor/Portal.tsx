@@ -5,10 +5,11 @@
 
 import { useState, type FormEvent } from 'react';
 import { api, type PortalFornecedor } from '../api.js';
-import { Aviso, Carregando, Esteira, EtiquetaOS, Icone, Marca, mensagemDeErro, useCarregar } from '../componentes.js';
+import { Aviso, Esqueleto, Esteira, EtiquetaOS, Icone, Marca, mensagemDeErro, useCarregar } from '../componentes.js';
 import { brl, data } from '../formato.js';
 import { LIMITE_ALCADA_SETOR } from '../../shared/dominio.js';
 import { avaliarTransicao } from '../../shared/os-maquina.js';
+import { lerNumero } from '../../shared/numeros.js';
 
 export function PortalFornecedorVista({ token }: { token: string }) {
   const { dados, erro, recarregar } = useCarregar(() => api.portal(token), [token]);
@@ -27,7 +28,7 @@ export function PortalFornecedorVista({ token }: { token: string }) {
           </Aviso>
         </div>
       )}
-      {!dados && !erro && <Carregando />}
+      {!dados && !erro && <Esqueleto forma="cartoes" />}
       {dados && <Conteudo dados={dados} token={token} aoMudar={recarregar} />}
     </div>
   );
@@ -121,7 +122,7 @@ interface Linha {
 }
 
 const linhaVazia = (): Linha => ({ descricao: '', quantidade: '1', valorUnitario: '' });
-const numero = (v: string) => Number(v.replace(/\./g, '').replace(',', '.'));
+const numero = lerNumero;
 
 function EnviarOrcamento({ token, aoEnviar }: { token: string; aoEnviar: () => void }) {
   const [linhas, setLinhas] = useState<Linha[]>([linhaVazia()]);

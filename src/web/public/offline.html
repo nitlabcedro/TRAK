@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#075618">
+  <title>Sem conexão · TRAK</title>
+  <style>
+    /* Página servida pelo service worker sem rede: não alcança o app.css,
+       então repete aqui os tokens que usa (mesmos valores do :root de app.css). */
+    :root {
+      --cor-verde: #075618;
+      --cor-verde-hover: #064a15;
+      --cor-fundo: #f5f4ef;
+      --cor-cartao: #ffffff;
+      --cor-texto: #183522;
+      --cor-texto-secundario: #728078;
+      --sombra-flutuante: 0 .9375rem 2.5rem rgb(7 86 24 / .12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.5rem;
+      background: var(--cor-fundo); color: var(--cor-texto);
+      font-family: Lato, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main {
+      max-width: 24rem; width: 100%; text-align: center; padding: 2rem 1.5rem;
+      background: var(--cor-cartao); border-radius: 1.5rem; box-shadow: var(--sombra-flutuante);
+    }
+    img { width: 4.5rem; height: 4.5rem; }
+    .rotulo {
+      font-size: .625rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--cor-verde); margin: 1rem 0 .25rem;
+    }
+    h1 { font-family: "Foco Trial", Lato, system-ui, sans-serif; font-size: 1.35rem; margin: 0 0 .5rem; }
+    p { color: var(--cor-texto-secundario); line-height: 1.5; margin: 0 0 1.5rem; }
+    button {
+      font: inherit; font-weight: 700; color: var(--cor-fundo); background: var(--cor-verde);
+      border: 0; border-radius: .75rem; padding: .8rem 1.5rem; cursor: pointer;
+      transition: background-color 180ms cubic-bezier(.22,1,.36,1);
+    }
+    button:hover { background: var(--cor-verde-hover); }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/trak-simbolo.png" alt="">
+    <p class="rotulo">Sem conexão</p>
+    <h1>O TRAK precisa de internet</h1>
+    <p>Confira o Wi-Fi ou os dados móveis do aparelho e tente de novo. Nada do que você enviou antes se perdeu.</p>
+    <button type="button" onclick="location.reload()">Tentar de novo</button>
+  </main>
+</body>
+</html>

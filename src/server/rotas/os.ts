@@ -160,6 +160,8 @@ export async function rotasOS(app: FastifyInstance) {
         select: {
           id: true,
           estado: true,
+          tipo: true,
+          numero: true,
           checklist: { select: { respostas: { select: { resposta: true, item: { select: { critico: true } } } } } }
         }
       });
@@ -170,8 +172,10 @@ export async function rotasOS(app: FastifyInstance) {
 
       const novoStatus = statusVeiculoApos(
         destino,
-        { bloqueia: estaOS ? bloqueia(estaOS) : false },
-        ordensDoVeiculo.filter(o => o.id !== os.id).map(o => ({ estado: o.estado, bloqueia: bloqueia(o) })),
+        { bloqueia: estaOS ? bloqueia(estaOS) : false, tipo: os.tipo, numero: os.numero },
+        ordensDoVeiculo
+          .filter(o => o.id !== os.id)
+          .map(o => ({ estado: o.estado, tipo: o.tipo, numero: o.numero, bloqueia: bloqueia(o) })),
         ordem.veiculo.status
       );
       if (novoStatus) {

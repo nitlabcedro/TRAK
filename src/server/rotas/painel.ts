@@ -88,9 +88,11 @@ export async function rotasPainel(app: FastifyInstance) {
     });
   });
 
-  app.get('/api/fornecedores', async () => {
+  // Por padrão só os ativos (é a lista para direcionar OS); ?todos=1 traz também os inativos.
+  app.get('/api/fornecedores', async (req) => {
+    const { todos } = req.query as { todos?: string };
     return prisma.fornecedor.findMany({
-      where: { ativo: true },
+      where: todos === '1' ? {} : { ativo: true },
       orderBy: { nome: 'asc' },
       include: { _count: { select: { ordens: true } } }
     });

@@ -2,8 +2,8 @@
  * Separação entre as duas áreas da plataforma:
  *
  * - **gestor**: entra com e-mail e senha e usa toda a API;
- * - **motorista** (papel FUNCIONARIO): entra com nome + 3 primeiros dígitos do
- *   CPF e só alcança o que o celular dele usa — a própria situação, a escolha
+ * - **motorista** (papel FUNCIONARIO): entra com nome + senha e só alcança o
+ *   que o celular dele usa — a própria situação, a escolha
  *   do veículo e o check-list.
  *
  * O fornecedor não tem conta: o token na URL é conferido pela própria rota.

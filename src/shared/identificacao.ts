@@ -1,18 +1,46 @@
 /**
- * Identificação do motorista: nome na lista + os 3 primeiros dígitos do CPF.
- * Depois de identificado, ele escolhe o veículo entre os disponíveis.
+ * Identificação do motorista: nome na lista + senha. Depois de identificado,
+ * ele escolhe o veículo entre os disponíveis.
  *
- * Os motoristas não têm e-mail corporativo. Três dígitos são só mil
- * combinações: sem limite de tentativas, alguém percorre todas numa tarde.
- * Por isso a regra de bloqueio é dura e mora aqui, testada; o servidor só
- * grava o resultado.
+ * Os motoristas não têm e-mail corporativo. Todos começam com a mesma senha
+ * padrão (a do servidor, `SENHA_PADRAO_USUARIOS`), sem troca obrigatória; o
+ * gestor redefine a de cada um. Como a senha padrão é conhecida, o bloqueio
+ * por tentativas é duro e mora aqui, testado; o servidor só grava o resultado.
  */
 
-import type { StatusVeiculo } from './dominio.js';
+import type { Papel, StatusVeiculo } from './dominio.js';
 
-export const DIGITOS_CPF_IDENTIFICACAO = 3;
 export const MAX_TENTATIVAS = 5;
 export const BLOQUEIO_MINUTOS = 15;
+
+/* ---------------------------------------------------------------- senha */
+
+export const TAMANHO_MINIMO_SENHA = 6;
+export const TAMANHO_MAXIMO_SENHA = 200;
+
+/** O que impede a senha de ser usada, ou null se ela serve. Espaço conta como caractere. */
+export function problemaNaSenha(senha: string): string | null {
+  if (senha.trim().length === 0) return 'Informe a nova senha.';
+  if (senha.length < TAMANHO_MINIMO_SENHA) return `A senha precisa de pelo menos ${TAMANHO_MINIMO_SENHA} caracteres.`;
+  if (senha.length > TAMANHO_MAXIMO_SENHA) return `A senha pode ter no máximo ${TAMANHO_MAXIMO_SENHA} caracteres.`;
+  return null;
+}
+
+export type ResultadoRedefinicao = { ok: true } | { ok: false; motivo: string };
+
+/**
+ * O gestor redefine a senha de um usuário digitando a nova.
+ * A conta do administrador (papel GESTOR) fica de fora: ela tem senha própria,
+ * fora da senha padrão, e não é trocada por esta tela.
+ */
+export function avaliarRedefinicaoSenha(alvo: { papel: Papel; ativo: boolean }, novaSenha: string): ResultadoRedefinicao {
+  if (alvo.papel === 'GESTOR') {
+    return { ok: false, motivo: 'A senha do administrador não é redefinida por aqui.' };
+  }
+  if (!alvo.ativo) return { ok: false, motivo: 'Este usuário está inativo.' };
+  const problema = problemaNaSenha(novaSenha);
+  return problema ? { ok: false, motivo: problema } : { ok: true };
+}
 
 /* ------------------------------------------------------------------- CPF */
 
@@ -30,13 +58,7 @@ export function cpfValido(entrada: string): boolean {
   return digito(cpf.slice(0, 9)) === Number(cpf[9]) && digito(cpf.slice(0, 10)) === Number(cpf[10]);
 }
 
-/** Os dígitos informados batem com o começo do CPF cadastrado. */
-export function conferePrefixoCpf(cpfCadastrado: string | null, informado: string): boolean {
-  if (!cpfCadastrado || !new RegExp(`^\\d{${DIGITOS_CPF_IDENTIFICACAO}}$`).test(informado)) return false;
-  return normalizarCpf(cpfCadastrado).startsWith(informado);
-}
-
-/** Para listagens: mostra só o começo, que é o que o motorista digita, e o fim. */
+/** Para listagens: mostra só o começo e o fim do CPF. */
 export function mascararCpf(cpf: string | null): string {
   const d = normalizarCpf(cpf ?? '');
   return d.length === 11 ? `${d.slice(0, 3)}.***.***-${d.slice(9)}` : '—';
@@ -58,10 +80,10 @@ export function identificacaoBloqueada(estado: EstadoTentativas, agora: Date): b
 }
 
 /**
- * Aplica uma tentativa. Bloqueado, recusa mesmo com os dígitos certos: senão o
+ * Aplica uma tentativa. Bloqueado, recusa mesmo com a senha certa: senão o
  * bloqueio não protegeria nada. Acerto zera a contagem.
  *
- * `recusa` nomeia o que não conferiu: "Nome ou CPF" na entrada do motorista,
+ * `recusa` nomeia o que não conferiu: "Nome ou senha" na entrada do motorista,
  * "E-mail ou senha" na do gestor. A mesma mensagem vale para usuário
  * inexistente e dado errado, para não revelar quem existe.
  */
@@ -69,7 +91,7 @@ export function registrarTentativa(
   estado: EstadoTentativas,
   confere: boolean,
   agora: Date,
-  recusa = 'Nome ou CPF'
+  recusa = 'Nome ou senha'
 ): ResultadoTentativa {
   if (identificacaoBloqueada(estado, agora)) {
     return {

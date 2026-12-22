@@ -5,7 +5,7 @@
 
 import { PrismaClient } from '@prisma/client';
 import { sugerirPrazoIndicacao } from '../src/shared/dominio.js';
-import { gerarHashSenha } from '../src/server/servicos/senha.js';
+import { SENHA_PADRAO_USUARIOS, gerarHashSenha } from '../src/server/servicos/senha.js';
 
 const prisma = new PrismaClient();
 
@@ -103,13 +103,16 @@ async function main() {
     ['Wesley Dantas', 'Logística', '2026-11-30']
   ] as const;
 
-  // Motoristas não têm e-mail corporativo: entram com nome + 3 primeiros dígitos do CPF.
+  // Motoristas não têm e-mail corporativo: entram com nome + senha, e todos
+  // começam com a senha padrão. Um hash só serve para todos (o sal vai junto).
+  const senhaPadraoHash = await gerarHashSenha(SENHA_PADRAO_USUARIOS);
   for (const [i, [nome, setor, validade]] of motoristas.entries()) {
     await prisma.usuario.create({
       data: {
         nome,
         matricula: String(1000 + i),
         papel: 'FUNCIONARIO',
+        senhaHash: senhaPadraoHash,
         motorista: { create: { cpf: CPFS_DEMONSTRACAO[i]!, cnh: `0${i}234567890`, cnhValidade: new Date(validade), setor } }
       }
     });
@@ -204,10 +207,22 @@ async function main() {
     [2, 'CORRETIVA', '2026-12-02', 'Reparo elétrico — farol', 3, 265.0]
   ];
 
-  for (const [vi, tipo, data, descricao, fi, valor] of historico) {
+  // Linha do tempo de cada OS: aberta, direcionada no dia seguinte, concluída na
+  // data da tabela (é ela que conta no mês do custo) e encerrada um dia depois.
+  // Prazos e desvios do orçado variam por oficina, para a ficha do fornecedor ter o que mostrar.
+  const DIA = 86_400_000;
+  const PRAZO_BASE = [3, 2, 1, 4]; // dias de serviço por oficina (índice do fornecedor)
+  const DESVIO_ORCADO = [1, 1, 0.92, 1, 0.95, 1, 1.06]; // realizado ÷ orçado, em rodízio
+
+  for (const [i, [vi, tipo, data, descricao, fi, valor]] of historico.entries()) {
     const veiculo = todosVeiculos[vi]!;
     const fornecedor = todosFornecedores[fi]!;
-    const em = new Date(data);
+    const concluidaEm = new Date(data);
+    const prazo = PRAZO_BASE[fi]! + (i % 3);
+    const direcionadaEm = new Date(concluidaEm.getTime() - prazo * DIA);
+    const abertaEm = new Date(direcionadaEm.getTime() - DIA);
+    const encerradaEm = new Date(concluidaEm.getTime() + DIA);
+    const valorOrcado = Math.round((valor / DESVIO_ORCADO[i % DESVIO_ORCADO.length]!) * 100) / 100;
     await prisma.ordemServico.create({
       data: {
         veiculoId: veiculo.id,
@@ -216,17 +231,19 @@ async function main() {
         estado: 'ENCERRADA',
         descricao,
         origem: 'Plano de manutenção',
-        valorOrcado: valor,
+        valorOrcado,
         valorRealizado: valor,
         notaFiscal: `NF ${10000 + Math.round(valor)}`,
-        abertaEm: em,
-        concluidaEm: em,
-        encerradaEm: em,
+        abertaEm,
+        concluidaEm,
+        encerradaEm,
         itens: { create: [{ descricao, quantidade: 1, valorUnitario: valor }] },
         historico: {
           create: [
-            { estado: 'SOLICITADA', em, autorNome: 'Sistema' },
-            { estado: 'ENCERRADA', em, autorNome: 'Gestor de Transportes' }
+            { estado: 'SOLICITADA', em: abertaEm, autorNome: 'Sistema' },
+            { estado: 'DIRECIONADA', em: direcionadaEm, autorNome: 'Gestor de Transportes' },
+            { estado: 'CONCLUIDA', em: concluidaEm, autorNome: fornecedor.nome },
+            { estado: 'ENCERRADA', em: encerradaEm, autorNome: 'Gestor de Transportes' }
           ]
         }
       }
@@ -253,7 +270,12 @@ async function main() {
         origem: 'Check-list',
         valorOrcado,
         abertaEm: new Date(data),
-        historico: { create: [{ estado: 'SOLICITADA', em: new Date(data), autorNome: 'Motorista' }] }
+        historico: {
+          create: [
+            { estado: 'SOLICITADA', em: new Date(data), autorNome: 'Motorista' },
+            ...(fi == null ? [] : [{ estado: 'DIRECIONADA' as const, em: new Date(new Date(data).getTime() + DIA / 2), autorNome: 'Gestor de Transportes' }])
+          ]
+        }
       }
     });
   }
@@ -295,8 +317,7 @@ async function main() {
   }
 
   console.log(`Gestor: ${EMAIL_GESTOR} / senha ${SENHA_GESTOR}`);
-  console.log('Pronto. Identificação dos motoristas: nome + 3 primeiros dígitos do CPF:');
-  for (const [i, [nome]] of motoristas.entries()) console.log(`  ${nome}: ${CPFS_DEMONSTRACAO[i]!.slice(0, 3)}`);
+  console.log(`Pronto. Motoristas entram com o nome e a senha padrão: ${SENHA_PADRAO_USUARIOS}`);
 }
 
 main()
